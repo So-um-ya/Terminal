@@ -75,6 +75,11 @@ async function broadcast(io: any, roomCode: string): Promise<void> {
  * @returns counts of { locked, advanced } for diagnostics/audit.
  */
 export async function sweepOnce(io: any): Promise<{ locked: number; advanced: number }> {
+  // Defense-in-depth: Disable sweep reconciliations in dedicated QA read-only mode
+  if (process.env.TERMINAL_QA_READ_ONLY_MODE === 'true' && process.env.NODE_ENV !== 'production') {
+    return { locked: 0, advanced: 0 };
+  }
+
   const now = new Date();
   let locked = 0;
   let advanced = 0;
@@ -169,6 +174,12 @@ export async function sweepOnce(io: any): Promise<{ locked: number; advanced: nu
  * @returns a stop() function (used by tests / shutdown).
  */
 export function startQuestionSweep(io: any): () => void {
+  // Defense-in-depth: Disable background sweep worker during dedicated QA read-only mode
+  if (process.env.TERMINAL_QA_READ_ONLY_MODE === 'true' && process.env.NODE_ENV !== 'production') {
+    console.log('🛡️ [QA Isolation] TERMINAL_QA_READ_ONLY_MODE is enabled. Background question sweep worker is bypassed.');
+    return () => {};
+  }
+
   if (sweepTimer) clearInterval(sweepTimer);
 
   sweepOnce(io).catch((err) => console.error('[Sweep] initial reconcile error:', err));

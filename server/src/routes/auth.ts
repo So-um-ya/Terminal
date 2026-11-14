@@ -580,7 +580,7 @@ router.get('/me', authenticate, async (req: AuthRequest, res: Response): Promise
 
 // ── SELF-SERVICE CHANGE PASSWORD ──
 // POST /api/auth/change-password
-router.post('/change-password', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/change-password', authRateLimiter, authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const userId = req.userId;
   if (!userId) {
     res.status(401).json({ error: 'Unauthorized' });

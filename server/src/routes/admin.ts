@@ -14,6 +14,27 @@ const router = Router();
 router.use(authenticate);
 router.use(requireSuperAdmin);
 
+// Protected permanent system & test account identifiers
+export const PROTECTED_SYSTEM_USERNAMES = new Set([
+  'terminal.admin',
+  'terminal.gamemaster',
+  'terminal.student',
+  'root',
+]);
+
+export const PROTECTED_SYSTEM_EMAILS = new Set([
+  'terminal.admin@terminal.dev',
+  'terminal.gamemaster@terminal.dev',
+  'terminal.student@terminal.dev',
+  'root@terminal.lan',
+]);
+
+export function isProtectedUser(user: { username?: string | null; email?: string | null }): boolean {
+  const uname = (user.username || '').toLowerCase();
+  const uemail = (user.email || '').toLowerCase();
+  return PROTECTED_SYSTEM_USERNAMES.has(uname) || PROTECTED_SYSTEM_EMAILS.has(uemail);
+}
+
 // Helper to get admin user details from request
 async function getAdminActor(req: AuthRequest) {
   const adminId = req.userId;
@@ -640,6 +661,56 @@ router.patch('/users/:id', async (req: AuthRequest, res: Response): Promise<void
   }
 });
 
+// DELETE /api/admin/users/:id — Delete user with permanent protection for system/test accounts
+router.delete('/users/:id', async (req: AuthRequest, res: Response): Promise<void> => {
+  const id = String(req.params.id);
+  const adminActor = await getAdminActor(req);
+
+  try {
+    const user = await prisma.user.findUnique({ where: { id } });
+    if (!user) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+
+    if (isProtectedUser(user)) {
+      await createAuditLog({
+        adminId: adminActor.adminId,
+        adminUsername: adminActor.adminUsername,
+        action: 'USER_DELETE_PREVENTED',
+        targetType: 'USER',
+        targetId: id,
+        details: {
+          username: user.username,
+          email: user.email,
+          reason: 'Permanent test/system account cannot be deleted',
+        },
+      });
+
+      res.status(403).json({
+        error: `Protected account '${user.username}' is permanent and cannot be deleted.`,
+        code: 'PROTECTED_ACCOUNT_DELETION_DENIED',
+      });
+      return;
+    }
+
+    await prisma.user.delete({ where: { id } });
+
+    await createAuditLog({
+      adminId: adminActor.adminId,
+      adminUsername: adminActor.adminUsername,
+      action: 'USER_DELETED',
+      targetType: 'USER',
+      targetId: id,
+      details: { username: user.username, email: user.email },
+    });
+
+    res.json({ success: true, message: `User ${user.username} deleted successfully` });
+  } catch (err: any) {
+    res.status(500).json({ error: 'Failed to delete user', details: err.message });
+  }
+});
+
 // PATCH /api/admin/users/:id/status — Approve/reject GM, verify/block/suspend user
 router.patch('/users/:id/status', async (req: AuthRequest, res: Response): Promise<void> => {
   const id = String(req.params.id);
@@ -648,6 +719,18 @@ router.patch('/users/:id/status', async (req: AuthRequest, res: Response): Promi
 
   try {
     const user = await prisma.user.findUnique({ where: { id } });
+    if (!user) {
+      res.status(404).json({ error: 'User not found' });
+      return;
+    }
+
+    if (isProtectedUser(user) && (accountStatus === 'BLOCKED' || accountStatus === 'SUSPENDED' || accountStatus === 'REJECTED')) {
+      res.status(403).json({
+        error: `Protected account '${user.username}' cannot be blocked or suspended.`,
+        code: 'PROTECTED_ACCOUNT_MODIFICATION_DENIED',
+      });
+      return;
+    }
     if (!user) {
       res.status(404).json({ error: 'User not found' });
       return;
@@ -733,8 +816,33 @@ router.post('/users/bulk-action', async (req: AuthRequest, res: Response): Promi
         break;
     }
 
+    // Exclude protected users from destructive bulk actions
+    const destructiveActions = ['block', 'suspend', 'reject'];
+    let targetIds = userIds;
+    if (destructiveActions.includes(action)) {
+      const protectedUsers = await prisma.user.findMany({
+        where: {
+          id: { in: userIds },
+          OR: [
+            { username: { in: Array.from(PROTECTED_SYSTEM_USERNAMES) } },
+            { email: { in: Array.from(PROTECTED_SYSTEM_EMAILS) } }
+          ]
+        },
+        select: { id: true, username: true }
+      });
+      const protectedIdSet = new Set(protectedUsers.map(u => u.id));
+      targetIds = userIds.filter(id => !protectedIdSet.has(id));
+      if (targetIds.length === 0 && userIds.length > 0) {
+        res.status(403).json({
+          error: 'Cannot apply destructive bulk action to protected test/system accounts.',
+          code: 'PROTECTED_ACCOUNT_BULK_DENIED'
+        });
+        return;
+      }
+    }
+
     const result = await prisma.user.updateMany({
-      where: { id: { in: userIds } },
+      where: { id: { in: targetIds } },
       data: updateData,
     });
 
@@ -2132,7 +2240,10 @@ router.post('/users/:id/reset-password', async (req: AuthRequest, res: Response)
 
     await prisma.user.update({
       where: { id },
-      data: { passwordHash: newHash },
+      data: {
+        passwordHash: newHash,
+        mustChangePassword: true,
+      },
     });
 
     await createAuditLog({

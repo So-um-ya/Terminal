@@ -16,20 +16,20 @@ export const helpCommand: CommandDefinition = {
       const target = args[0].toLowerCase();
       const cmd = commandRegistry.getCommand(target);
       if (!cmd) {
-        return React.createElement(TerminalError, { children: `Command '${target}' not found.` });
+        return React.createElement(TerminalError, null, `Command '${target}' not found.`);
       }
       return React.createElement('div', { className: 'flex flex-col gap-2 my-2 font-mono text-xs' },
         React.createElement(TerminalSection, { title: cmd.name.toUpperCase() }),
-        React.createElement(TerminalText, { children: cmd.description }),
+        React.createElement(TerminalText, null, cmd.description),
         React.createElement('div', { className: 'mt-2 text-zinc-400 uppercase tracking-widest text-[11px]' }, 'Usage:'),
-        React.createElement(TerminalText, { className: 'ml-3 text-cyan-300 font-bold', children: cmd.usage }),
+        React.createElement(TerminalText, { className: 'ml-3 text-cyan-300 font-bold' }, cmd.usage),
         cmd.aliases && cmd.aliases.length > 0 && React.createElement(React.Fragment, null,
           React.createElement('div', { className: 'mt-1 text-zinc-400 uppercase tracking-widest text-[11px]' }, 'Aliases:'),
-          React.createElement(TerminalText, { className: 'ml-3 text-zinc-300', children: cmd.aliases.join(', ') })
+          React.createElement(TerminalText, { className: 'ml-3 text-zinc-300' }, cmd.aliases.join(', '))
         ),
         cmd.examples && cmd.examples.length > 0 && React.createElement(React.Fragment, null,
           React.createElement('div', { className: 'mt-1 text-zinc-400 uppercase tracking-widest text-[11px]' }, 'Examples:'),
-          cmd.examples.map(ex => React.createElement(TerminalText, { key: ex, className: 'ml-3 text-emerald-400', children: ex }))
+          cmd.examples.map(ex => React.createElement(TerminalText, { key: ex, className: 'ml-3 text-emerald-400' }, ex))
         )
       );
     }
@@ -88,7 +88,7 @@ export const exitCommand: CommandDefinition = {
       }
       
       return React.createElement('div', { className: 'font-mono text-xs my-2' },
-        React.createElement(TerminalText, { className: 'mb-2 text-amber-300 font-bold', children: 'Terminate active session and log out of TERMINAL?' }),
+        React.createElement(TerminalText, { className: 'mb-2 text-amber-300 font-bold' }, 'Terminate active session and log out of TERMINAL?'),
         React.createElement('div', { className: 'flex items-center gap-4 ml-2' },
           React.createElement('button', { 
             className: 'px-3 py-1 bg-red-950 border border-red-500 text-red-300 hover:bg-red-900 cursor-pointer font-bold',

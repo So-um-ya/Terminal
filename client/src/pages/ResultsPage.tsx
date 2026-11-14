@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { connectSocket } from '../lib/socket';
+
 import type { LeaderboardEntry } from '../types';
 import api from '../lib/api';
 import { Trophy, Home, RotateCcw, Terminal, Medal } from 'lucide-react';

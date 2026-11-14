@@ -2,12 +2,12 @@ import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import type { SafeChallenge, LeaderboardEntry, SessionStatePayload } from '../types';
-import { Terminal, Trophy, Users, ShieldAlert, Award, Clock } from 'lucide-react';
+import { Terminal, Trophy, Users, Check, Maximize2, Megaphone } from 'lucide-react';
 import { TerminalBadge } from '../components/ui';
 
 const OPTION_LABELS = ['A', 'B', 'C', 'D'];
 const OPTION_COLORS = ['var(--term-cyan)', 'var(--term-magenta)', 'var(--term-yellow)', 'var(--term-blue)'];
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_API_URL || 'http://localhost:3001';
+import { SOCKET_URL } from '../lib/socket';
 
 export default function PresenterPage() {
   const { sessionCode } = useParams<{ sessionCode: string }>();
@@ -126,7 +126,7 @@ export default function PresenterPage() {
 
   // Timer countdown
   useEffect(() => {
-    if (!challenge?.challengeEndsAt || screen !== 'challenge') { setSecondsLeft(null); return; }
+    if (!challenge?.challengeEndsAt || screen !== 'challenge') { return; }
     const interval = setInterval(() => {
       const left = Math.max(0, Math.ceil((new Date(challenge.challengeEndsAt).getTime() - Date.now()) / 1000));
       setSecondsLeft(left);
@@ -134,10 +134,11 @@ export default function PresenterPage() {
     return () => clearInterval(interval);
   }, [challenge?.challengeEndsAt, screen]);
 
-  const timerColor = secondsLeft !== null && secondsLeft <= 5 
-    ? 'var(--term-red)' 
-    : secondsLeft !== null && secondsLeft <= 10 
-    ? 'var(--term-yellow)' 
+  const effectiveSecondsLeft = (!challenge?.challengeEndsAt || screen !== 'challenge') ? null : secondsLeft;
+  const timerColor = effectiveSecondsLeft !== null && effectiveSecondsLeft <= 5
+    ? 'var(--term-red)'
+    : effectiveSecondsLeft !== null && effectiveSecondsLeft <= 10
+    ? 'var(--term-yellow)'
     : 'var(--term-cyan)';
 
   // ── LOBBY SCREEN ───────────────────────────────────────
@@ -158,15 +159,19 @@ export default function PresenterPage() {
                 document.exitFullscreen?.().catch(() => {});
               }
             }}
-            className="px-2 py-1 bg-[#0a0c10]/80 hover:bg-[#161c24] text-[#8b99aa] hover:text-[#00ffcc] border border-[#2d3848] text-[10px] font-bold cursor-pointer"
+            className="term-touch-target min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 bg-[#0a0c10]/90 hover:bg-[#161c24] text-[#8b99aa] hover:text-[#00ffcc] border border-[#2d3848] text-xs font-bold transition-all term-focus-ring cursor-pointer"
+            title="Toggle Fullscreen"
           >
-            [⛶ FULLSCREEN]
+            <Maximize2 size={13} />
+            <span>FULLSCREEN</span>
           </button>
           <a
             href={`/sessions/${code}/host`}
-            className="px-2 py-1 bg-[#0a0c10]/80 hover:bg-[#161c24] text-[#8b99aa] hover:text-[#00ffcc] border border-[#2d3848] text-[10px] font-bold"
+            className="term-touch-target min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 bg-[#0a0c10]/90 hover:bg-[#161c24] text-[#8b99aa] hover:text-[#00ffcc] border border-[#2d3848] text-xs font-bold transition-all term-focus-ring cursor-pointer"
+            title="Open GM Host Console"
           >
-            [HOST]
+            <Terminal size={13} />
+            <span>HOST CONSOLE</span>
           </a>
         </div>
 
@@ -227,8 +232,9 @@ export default function PresenterPage() {
         {/* Broadcast banner */}
         {broadcastMsg && (
           <div className="fixed top-0 left-0 right-0 bg-cyan-950/90 border-b-2 border-[var(--term-cyan)] p-3 text-center z-50 animate-slide-in-up">
-            <span className="text-[var(--term-cyan)] font-bold text-lg tracking-wider">
-              📢 BROADCAST: {broadcastMsg}
+            <span className="flex items-center justify-center gap-2 text-[var(--term-cyan)] font-bold text-lg tracking-wider">
+              <Megaphone size={20} className="shrink-0 animate-pulse motion-reduce:animate-none" />
+              <span>BROADCAST: {broadcastMsg}</span>
             </span>
           </div>
         )}
@@ -250,11 +256,11 @@ export default function PresenterPage() {
               <span className="text-base sm:text-xl font-bold text-[var(--term-cyan)]">{challenge.points} PTS</span>
             </div>
 
-            <div 
-              className="text-3xl sm:text-5xl md:text-6xl font-black px-3 sm:px-5 py-1.5 sm:py-2 bg-[var(--term-bg-surface)] border-2 border-[var(--term-border-muted)] min-w-[80px] sm:min-w-[120px] text-center shadow-[4px_4px_0_0_#000]"
+            <div
+              className="tabular-nums text-3xl sm:text-5xl md:text-6xl font-black px-3 sm:px-5 py-1.5 sm:py-2 bg-[var(--term-bg-surface)] border-2 border-[var(--term-border-muted)] min-w-[80px] sm:min-w-[120px] text-center shadow-[4px_4px_0_0_#000]"
               style={{ color: timerColor, borderColor: timerColor }}
             >
-              {secondsLeft !== null ? secondsLeft : '—'}
+              {effectiveSecondsLeft !== null ? effectiveSecondsLeft : '—'}
             </div>
           </div>
         </div>
@@ -276,12 +282,12 @@ export default function PresenterPage() {
           {options.length > 0 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
               {options.map((opt, i) => (
-                <div 
-                  key={i} 
+                <div
+                  key={i}
                   className="bg-[var(--term-bg-surface)] border-2 p-5 flex items-center gap-4 shadow-[4px_4px_0_0_#000] transition-transform"
                   style={{ borderColor: OPTION_COLORS[i] || 'var(--term-cyan)' }}
                 >
-                  <div 
+                  <div
                     className="w-12 h-12 flex items-center justify-center font-black text-xl text-black shrink-0 font-mono shadow-[2px_2px_0_0_#000]"
                     style={{ background: OPTION_COLORS[i] || 'var(--term-cyan)' }}
                   >
@@ -325,20 +331,20 @@ export default function PresenterPage() {
           {options.map((opt, i) => {
             const correct = isCorrect(opt);
             return (
-              <div 
-                key={i} 
+              <div
+                key={i}
                 className={`p-3.5 sm:p-5 flex items-center gap-3 sm:gap-4 border-2 transition-all ${
-                  correct 
-                    ? 'bg-emerald-950/40 border-[var(--term-green)] shadow-[0_0_20px_var(--term-green-glow)]' 
+                  correct
+                    ? 'bg-emerald-950/40 border-[var(--term-green)] shadow-[0_0_20px_var(--term-green-glow)]'
                     : 'bg-[var(--term-bg-surface)] border-[var(--term-border-subtle)] opacity-40'
                 }`}
               >
-                <div 
+                <div
                   className={`w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center font-black text-lg sm:text-xl shrink-0 ${
                     correct ? 'bg-[var(--term-green)] text-black' : 'bg-[var(--term-bg-elevated)] text-[var(--term-text-muted)]'
                   }`}
                 >
-                  {correct ? '✓' : OPTION_LABELS[i]}
+                  {correct ? <Check size={20} strokeWidth={3} /> : OPTION_LABELS[i]}
                 </div>
                 <span className={`text-base sm:text-lg md:text-xl font-bold break-words ${correct ? 'text-[var(--term-green)]' : 'text-zinc-400'}`}>
                   {opt}
@@ -383,15 +389,15 @@ export default function PresenterPage() {
 
         <div className="w-full max-w-3xl flex flex-col gap-3">
           {leaderboard.slice(0, 10).map((entry, i) => (
-            <div 
-              key={entry.id} 
+            <div
+              key={entry.id}
               className={`p-4 border-2 flex items-center gap-4 transition-all shadow-[4px_4px_0_0_#000] ${
-                i === 0 
-                  ? 'bg-amber-950/30 border-amber-400 shadow-[0_0_20px_rgba(252,238,10,0.25)]' 
-                  : i === 1 
-                  ? 'bg-zinc-900 border-zinc-400' 
-                  : i === 2 
-                  ? 'bg-orange-950/20 border-orange-400' 
+                i === 0
+                  ? 'bg-amber-950/30 border-amber-400 shadow-[0_0_20px_rgba(252,238,10,0.25)]'
+                  : i === 1
+                  ? 'bg-zinc-900 border-zinc-400'
+                  : i === 2
+                  ? 'bg-orange-950/20 border-orange-400'
                   : 'bg-[var(--term-bg-surface)] border-[var(--term-border-subtle)]'
               }`}
             >
@@ -435,9 +441,9 @@ export default function PresenterPage() {
                   <span className="text-[var(--term-cyan)]">{pct}% ({count})</span>
                 </div>
                 <div className="bg-[var(--term-bg-base)] h-3 w-full border border-zinc-800">
-                  <div 
-                    className="h-full bg-[var(--term-cyan)] transition-all duration-500" 
-                    style={{ width: `${pct}%` }} 
+                  <div
+                    className="h-full bg-[var(--term-cyan)] transition-all duration-500"
+                    style={{ width: `${pct}%` }}
                   />
                 </div>
               </div>
@@ -467,8 +473,9 @@ export default function PresenterPage() {
 
           {leaderboard[0] && (
             <div className="bg-[var(--term-bg-surface)] border-2 border-[var(--term-yellow)] p-8 shadow-[8px_8px_0_0_#000] relative">
-              <div className="text-xs font-bold text-[var(--term-yellow)] uppercase tracking-[0.25em] mb-2">
-                🏆 TOURNAMENT CHAMPION
+              <div className="flex items-center justify-center gap-2 text-xs font-bold text-[var(--term-yellow)] uppercase tracking-[0.25em] mb-2">
+                <Trophy size={14} className="text-[var(--term-yellow)]" />
+                <span>TOURNAMENT CHAMPION</span>
               </div>
               <div className="text-3xl md:text-4xl font-black text-white mb-2">
                 {leaderboard[0].displayName || leaderboard[0].name}

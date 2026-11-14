@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { LogOut, Clock } from 'lucide-react';
-import { useSocketStatus, TerminalStatus } from './TerminalSystemState';
+import { TerminalStatus } from './TerminalSystemState';
+import { useSocketStatus } from '../hooks/useSocketStatus';
 
 interface TerminalHeaderProps {
   username?: string;

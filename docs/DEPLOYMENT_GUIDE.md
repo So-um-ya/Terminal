@@ -50,7 +50,8 @@ Set these in your **Render**, **Railway**, **Fly.io**, or **Linux VPS** environm
 | `JWT_SECRET` | **Yes** | `super-secure-random-64-character-secret` | Secret key for signing operator & admin tokens. |
 | `CLIENT_URL` | **Yes** | `https://terminal.vercel.app,https://yourcustomdomain.com` | Comma-separated list of allowed origins for CORS and Socket.IO. Automatically permits `*.vercel.app` and `*.netlify.app` previews. |
 | `ADMIN_USERNAME` | Optional | `root` | Super Admin handle (defaults to `root`). |
-| `ADMIN_PASSWORD` | Optional | `Root-Soumya` (or custom secure pass) | Super Admin password initialized on startup. |
+| `ADMIN_BOOTSTRAP_PASSWORD` | Optional | `StrongAdminPass#2026` | Super Admin bootstrap password required on first boot when no admin exists (see docs/ADMIN_BOOTSTRAP.md). |
+| `ADMIN_PASSWORD` | Optional | `StrongAdminPass#2026` | Alias for ADMIN_BOOTSTRAP_PASSWORD. |
 
 ---
 
@@ -124,7 +125,7 @@ Because TERMINAL utilizes real-time WebSockets (`Socket.IO`), the backend must r
 3. **Root Admin Login:**
    Navigate to `https://YOUR_FRONTEND_URL/login` and authenticate with:
    - **Operator ID:** `root`
-   - **Password:** `Root-Soumya` (or your configured `ADMIN_PASSWORD`)
+   - **Password:** `<your configured ADMIN_BOOTSTRAP_PASSWORD>`
    - Confirm immediate redirect to `/admin` dashboard.
 4. **Student Flow Check:**
    Open an incognito window, navigate to `/register`, create a student account, and verify the `/terminal` console loads with interactive commands (`help`, `whoami`, `team`, `battle`).

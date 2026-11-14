@@ -3,7 +3,8 @@ import { PanelFrame } from './PanelFrame';
 import { Users, Shield, Send, Crown, MessageSquare } from 'lucide-react';
 import api from '../../../../lib/api';
 import { connectSocket, getSocket } from '../../../../lib/socket';
-import { TerminalLoading, TerminalSprite, useSocketStatus } from '../TerminalSystemState';
+import { TerminalLoading, TerminalSprite } from '../TerminalSystemState';
+import { useSocketStatus } from '../../hooks/useSocketStatus';
 
 interface TeamPanelProps {
   data?: any;
@@ -50,7 +51,7 @@ export const TeamPanel: React.FC<TeamPanelProps> = ({ onClose }) => {
   };
 
   useEffect(() => {
-    fetchTeam();
+    setTimeout(() => fetchTeam(), 0);
 
     const socket = connectSocket();
 

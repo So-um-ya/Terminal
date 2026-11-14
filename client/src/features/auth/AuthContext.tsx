@@ -1,25 +1,28 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
+import { AuthContext } from './authContextDef';
 import type { User } from '../../types';
 import api from '../../lib/api';
 
 import { disconnectSocket } from '../../lib/socket';
 
-interface AuthContextType {
-  user: User | null;
-  token: string | null;
-  /** identifier: any of USN, email, username, or 'root'. Role is resolved by the server. */
-  login: (identifier: string, password: string) => Promise<void>;
-  logout: () => void;
-  updateUser: (partial: Partial<User>) => void;
-  isLoading: boolean;
-}
 
-const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [token, setToken] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('terminal_token');
+    } catch {
+      return null;
+    }
+  });
+  const [isLoading, setIsLoading] = useState(() => {
+    try {
+      return Boolean(localStorage.getItem('terminal_token'));
+    } catch {
+      return false;
+    }
+  });
 
   const clearAuthStorage = useCallback(() => {
     try {
@@ -44,15 +47,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {}
 
     if (!storedToken) {
-      setUser(null);
-      setToken(null);
       clearAuthStorage();
-      setIsLoading(false);
       return;
     }
 
-    // Set token for api request authorization header, but keep user null until server verification
-    setToken(storedToken);
+    // Token initialized from localStorage
 
     // Authoritative server-side verification (/api/auth/me).
     // Stored user JSON alone must NEVER establish authentication.
@@ -167,10 +166,4 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
-  return ctx;
 }

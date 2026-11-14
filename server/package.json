@@ -10,7 +10,8 @@
     "db:generate": "node scripts/generate-client.js",
     "db:migrate": "prisma migrate dev",
     "db:seed": "node src/prisma/seed-loader.js",
-    "seed:codenex-gm": "node src/prisma/seed-codenex-gm-loader.js"
+    "seed:codenex-gm": "node src/prisma/seed-codenex-gm-loader.js",
+    "provision:test-accounts": "node ../scripts/provision-test-accounts.cjs"
   },
   "keywords": [],
   "dependencies": {

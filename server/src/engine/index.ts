@@ -1,3 +1,29 @@
 export * from './types';
-export { registry, TemplateRegistry } from './TemplateRegistry';
-export { Validator, ValidationContext, ValidationResult, DockConfig, DockNode, DockTransition, DockState, DockActionPayload } from './Validator';
+export { registry, TemplateRegistry, isTemplatePlayable, PLAYABLE_TEMPLATES } from './TemplateRegistry';
+export {
+  Validator,
+  ValidationContext,
+  ValidationResult,
+  DockConfig,
+  DockNode,
+  DockTransition,
+  DockState,
+  DockActionPayload,
+  WitnessTimeFractureConfig,
+  WitnessTimeFractureAnswer,
+  WitnessTimeFractureResult,
+  WitnessLiarProtocolConfig,
+  WitnessLiarProtocolAnswer,
+  WitnessLiarProtocolResult,
+  WitnessGatewayProbeVector,
+  WitnessGatewayProbeResult,
+  WitnessBlackBoxConfig,
+  WitnessBlackBoxAnswer,
+  WitnessBlackBoxResult,
+  WitnessChainReactionConfig,
+  WitnessChainReactionAnswer,
+  WitnessChainReactionResult,
+  WitnessPerfectAccusationConfig,
+  WitnessPerfectAccusationAnswer,
+  WitnessPerfectAccusationResult,
+} from './Validator';

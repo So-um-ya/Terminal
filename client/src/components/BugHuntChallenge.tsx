@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import api from '../lib/api';
 
 /* ─── INTERFACES ─────────────────────────────────────────── */
@@ -64,8 +64,8 @@ interface ExperimentLog {
 }
 
 export default function BugHuntChallenge({ challenge, sessionCode, onSubmitted }: Props) {
-  const config: CaseConfig = challenge.config || {};
-  const rules = config.rules || [];
+  const config: CaseConfig = challenge?.config || {};
+  const rules = useMemo(() => config.rules || [], [config.rules]);
   const repro = config.reproduction || { input: {}, expected: 'PASS', actual: 'FAIL' };
 
   // Current primary input key (e.g. "attendance")
@@ -80,10 +80,39 @@ export default function BugHuntChallenge({ challenge, sessionCode, onSubmitted }
   const [activeTab, setActiveTab] = useState<'CONSOLE' | 'RULES' | 'PATCH' | 'VERIFY'>('CONSOLE');
 
   // Patching state
-  const [selectedRuleId, setSelectedRuleId] = useState<string>(rules[0]?.id || 'rule_1');
-  const [patchOperator, setPatchOperator] = useState<string>('>=');
-  const [patchThreshold, setPatchThreshold] = useState<string>('75');
-  const [patchOutput, setPatchOutput] = useState<string>('ELIGIBLE');
+  const [selectedRuleId, setSelectedRuleId] = useState<string>(() => rules[0]?.id || 'rule_1');
+  const [patchOperator, setPatchOperator] = useState<string>(() => rules[0]?.operator || '>=');
+  const [patchThreshold, setPatchThreshold] = useState<string>(() => String(rules[0]?.threshold ?? '75'));
+  const [patchOutput, setPatchOutput] = useState<string>(() => rules[0]?.output || 'ELIGIBLE');
+
+  // Sync state whenever active challenge changes
+  React.useEffect(() => {
+    if (rules.length > 0) {
+      setSelectedRuleId(rules[0].id);
+      setPatchOperator(rules[0].operator || '>=');
+      setPatchThreshold(String(rules[0].threshold ?? '75'));
+      setPatchOutput(rules[0].output || 'ELIGIBLE');
+    }
+    const initialVal = repro.input[primaryField] !== undefined ? String(repro.input[primaryField]) : '0';
+    setTestInputValue(initialVal);
+    setExperiments([]);
+    setReproduced(false);
+    setSelectedHypothesis('');
+    setIsSolved(false);
+    setVerificationResult(null);
+    setAttempts(1);
+    setActiveTab('CONSOLE');
+  }, [challenge?.id]);
+
+  const handleSelectRule = (ruleId: string) => {
+    setSelectedRuleId(ruleId);
+    const targetRule = rules.find(r => r.id === ruleId);
+    if (targetRule) {
+      setPatchOperator(targetRule.operator || '>=');
+      setPatchThreshold(String(targetRule.threshold ?? '75'));
+      setPatchOutput(targetRule.output || 'ELIGIBLE');
+    }
+  };
 
   // Verification & submission state
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
@@ -91,16 +120,6 @@ export default function BugHuntChallenge({ challenge, sessionCode, onSubmitted }
   const [isSolved, setIsSolved] = useState<boolean>(false);
   const [attempts, setAttempts] = useState<number>(1);
   const [lastMatchedRuleId, setLastMatchedRuleId] = useState<string | null>(null);
-
-  // Initialize patch controls when rule changes
-  useEffect(() => {
-    const targetRule = rules.find(r => r.id === selectedRuleId);
-    if (targetRule) {
-      setPatchOperator(targetRule.operator || '>=');
-      setPatchThreshold(String(targetRule.threshold ?? '75'));
-      setPatchOutput(targetRule.output || 'ELIGIBLE');
-    }
-  }, [selectedRuleId, rules]);
 
   // Local helper to evaluate rules if offline
   const evaluateLocally = useCallback((inputObj: Record<string, any>) => {
@@ -133,8 +152,11 @@ export default function BugHuntChallenge({ challenge, sessionCode, onSubmitted }
     let isRepro = false;
 
     try {
+      if (!sessionCode) {
+        throw new Error('No sessionCode provided');
+      }
       const res = await api.post(`/sessions/${sessionCode}/experiment`, {
-        challengeId: challenge.id,
+        challengeId: challenge?.id,
         input: inputObj,
       });
       output = res.data.output;
@@ -191,6 +213,8 @@ export default function BugHuntChallenge({ challenge, sessionCode, onSubmitted }
 
     try {
       const res = await api.post('/sessions/active/submit', {
+        challengeId: challenge?.id,
+        sessionCode: (sessionCode || '').trim() || undefined,
         answer: patchPayload,
       });
 
@@ -623,7 +647,7 @@ export default function BugHuntChallenge({ challenge, sessionCode, onSubmitted }
 
                   <button
                     onClick={() => {
-                      setSelectedRuleId(rule.id);
+                      handleSelectRule(rule.id);
                       setActiveTab('PATCH');
                     }}
                     style={{
@@ -670,7 +694,7 @@ export default function BugHuntChallenge({ challenge, sessionCode, onSubmitted }
               </label>
               <select
                 value={selectedRuleId}
-                onChange={(e) => setSelectedRuleId(e.target.value)}
+                onChange={(e) => handleSelectRule(e.target.value)}
                 style={{
                   width: '100%',
                   background: 'var(--bg-base)',

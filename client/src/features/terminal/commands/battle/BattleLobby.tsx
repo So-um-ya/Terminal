@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { TerminalSection, TerminalText, TerminalError, TerminalSuccess } from '../../components/outputs';
+import { TerminalText, TerminalError } from '../../components/outputs';
 import { api } from '../../../../lib/api';
-import { connectSocket, disconnectSocket, getSocket } from '../../../../lib/socket';
+import { connectSocket, getSocket } from '../../../../lib/socket';
 
 interface BattleLobbyProps {
   roomCode: string;

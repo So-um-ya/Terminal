@@ -108,6 +108,15 @@ export async function checkGameAuthorization(gameId: string, userId: string): Pr
 
   if (!game) return false;
 
+  // Built-in Developer Game Engines: Any approved Game Master is authorized to host verified published built-in games
+  const BUILTIN_ENGINES = new Set([
+    'THE_WITNESS', 'ROGUE_SCANNER', 'SIGNAL_ROUTER', 'SILENT_MISSION',
+    'LOGIC_HEIST', 'THE_THRESHOLD', 'BUG_HUNT', 'DATA_HUNT'
+  ]);
+  if (game.status === 'PUBLISHED' && BUILTIN_ENGINES.has(game.template)) {
+    return true;
+  }
+
   if (game.clubId) {
     if (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN') return true;
     if (game.designerId === userId) return true;

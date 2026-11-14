@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import api from '../lib/api';
+import { getSocket } from '../lib/socket';
 import tacticalAudio from '../lib/tacticalAudio';
 import { 
   Search, 
@@ -200,6 +201,7 @@ export default function ScannerChallenge({ challenge, sessionCode, onSubmitted }
   const [isSolved, setIsSolved] = useState<boolean>(false);
   const [isAccused, setIsAccused] = useState<boolean>(false);
   const [score, setScore] = useState<number>(0);
+  const [isTeamMode, setIsTeamMode] = useState<boolean>(false);
 
   // Audio mute state
   const [isAudioMuted, setIsAudioMuted] = useState<boolean>(() => tacticalAudio.getIsMuted());
@@ -219,6 +221,10 @@ export default function ScannerChallenge({ challenge, sessionCode, onSubmitted }
   const [activeTraceResult, setActiveTraceResult] = useState<any>(null);
   const [hypothesisModalOpen, setHypothesisModalOpen] = useState<boolean>(false);
   const [accuseModalOpen, setAccuseModalOpen] = useState<boolean>(false);
+  const [hintModalOpen, setHintModalOpen] = useState<boolean>(false);
+  const [unlockedHints, setUnlockedHints] = useState<number[]>([]);
+  const [unlockedHintDetails, setUnlockedHintDetails] = useState<Record<number, { title: string; hint: string }>>({});
+  const [requestingHintTier, setRequestingHintTier] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isExecutingProbe, setIsExecutingProbe] = useState<boolean>(false);
   const [traceDetailsMap, setTraceDetailsMap] = useState<Record<string, any>>({});
@@ -263,13 +269,20 @@ export default function ScannerChallenge({ challenge, sessionCode, onSubmitted }
   };
 
   // Reconnection / State restoration
-  const fetchState = useCallback(async () => {
-    try {
-      const res = await api.get(`/sessions/${sessionCode}/scanner-state?challengeId=${challenge.id}`);
-      if (res.data) {
+  useEffect(() => {
+    let isMounted = true;
+    api.get(`/sessions/${sessionCode}/scanner-state?challengeId=${challenge.id}`)
+      .then(res => {
+        if (!isMounted || !res.data) return;
         setTokensRemaining(res.data.actionTokensRemaining ?? defaultBudget);
         setTokensUsed(res.data.tokensUsed ?? 0);
         setUnlockedTraces(res.data.unlockedTraces || []);
+        if (res.data.unlockedHints) {
+          setUnlockedHints(res.data.unlockedHints);
+        }
+        if (res.data.unlockedHintDetails) {
+          setUnlockedHintDetails(res.data.unlockedHintDetails);
+        }
         if (res.data.unlockedTraceDetails) {
           setTraceDetailsMap(res.data.unlockedTraceDetails);
         }
@@ -283,15 +296,69 @@ export default function ScannerChallenge({ challenge, sessionCode, onSubmitted }
         setIsSolved(Boolean(res.data.isSolved));
         setIsAccused(Boolean(res.data.isAccused));
         setScore(res.data.score || 0);
-      }
-    } catch (err) {
-      console.warn('Could not restore scanner state:', err);
-    }
+        setIsTeamMode(Boolean(res.data.isTeamMode));
+      })
+      .catch(err => {
+        console.warn('Could not restore scanner state:', err);
+      });
+
+    return () => {
+      isMounted = false;
+    };
   }, [sessionCode, challenge.id, defaultBudget]);
 
+  // Real-time Squad Telemetry Synchronization (Socket.IO)
   useEffect(() => {
-    fetchState();
-  }, [fetchState]);
+    const socket = getSocket();
+    if (!socket) return;
+    if (!socket.connected) {
+      socket.connect();
+    }
+
+    const handleTeamUpdate = (data: any) => {
+      if (data.challengeId && data.challengeId !== challenge.id) return;
+      if (typeof data.actionTokensRemaining === 'number') {
+        setTokensRemaining(data.actionTokensRemaining);
+      }
+      if (typeof data.tokensUsed === 'number') {
+        setTokensUsed(data.tokensUsed);
+      }
+      if (Array.isArray(data.unlockedTraces)) {
+        setUnlockedTraces(data.unlockedTraces);
+      }
+      if (Array.isArray(data.unlockedHints)) {
+        setUnlockedHints(data.unlockedHints);
+      }
+      if (data.unlockedHintDetails) {
+        setUnlockedHintDetails(prev => ({ ...prev, ...data.unlockedHintDetails }));
+      }
+      if (data.unlockedTraceDetails) {
+        setTraceDetailsMap(prev => ({ ...prev, ...data.unlockedTraceDetails }));
+      }
+      if (data.baselineData) {
+        setBaselineData(data.baselineData);
+      }
+      if (data.activeHypothesis !== undefined) {
+        setActiveHypothesis(data.activeHypothesis);
+      }
+      if (Array.isArray(data.overlayHistory)) {
+        setOverlayHistory(data.overlayHistory);
+      }
+      if (Array.isArray(data.clearedFalsePositives)) {
+        setClearedFalsePositives(data.clearedFalsePositives);
+      }
+      if (Array.isArray(data.probeLog)) {
+        setProbeLog(data.probeLog);
+      }
+      tacticalAudio.playRelay();
+    };
+
+    socket.on('scanner:team_update', handleTeamUpdate);
+
+    return () => {
+      socket.off('scanner:team_update', handleTeamUpdate);
+    };
+  }, [challenge.id]);
 
   // Toggle selection for Multi-Event Pattern Overlay
   const toggleEventSelection = (id: string) => {
@@ -334,6 +401,9 @@ export default function ScannerChallenge({ challenge, sessionCode, onSubmitted }
         setOverlayHistory(res.data.overlayHistory || overlayHistory);
         setClearedFalsePositives(res.data.clearedFalsePositives || clearedFalsePositives);
         setProbeLog(res.data.probeLog || probeLog);
+        if (res.data.unlockedHints) {
+          setUnlockedHints(res.data.unlockedHints);
+        }
 
         if (action === 'SCAN_BASELINE') {
           setBaselineData(res.data.actionResult);
@@ -360,6 +430,19 @@ export default function ScannerChallenge({ challenge, sessionCode, onSubmitted }
         } else if (action === 'SET_HYPOTHESIS') {
           setHypothesisModalOpen(false);
           tacticalAudio.playClick();
+        } else if (action === 'REQUEST_HINT') {
+          const hintRes = res.data.actionResult;
+          if (hintRes && hintRes.tier) {
+            setUnlockedHintDetails(prev => ({
+              ...prev,
+              [hintRes.tier]: {
+                title: hintRes.title,
+                hint: hintRes.hint,
+              }
+            }));
+            setUnlockedHints(prev => prev.includes(hintRes.tier) ? prev : [...prev, hintRes.tier]);
+          }
+          tacticalAudio.playSuccess();
         }
       }
     } catch (err: any) {
@@ -789,9 +872,15 @@ export default function ScannerChallenge({ challenge, sessionCode, onSubmitted }
             <div className="flex items-center justify-between text-[10px] text-gray-400 uppercase">
               <div className="flex items-center gap-1.5">
                 <PixelDataNode className="w-3 h-3 text-[var(--accent-primary)]" />
-                <span>ACTION PROBE ECONOMY</span>
+                <span>{isTeamMode ? 'TEAM PROBE POOL' : 'ACTION PROBE ECONOMY'}</span>
               </div>
-              <span className="text-[var(--accent-primary)]">+10 PTS/TOKEN</span>
+              {isTeamMode ? (
+                <span className="rs-pixel-badge bg-[rgba(0,255,204,0.15)] text-[var(--accent-primary)] border-[var(--accent-primary)] text-[9px] px-1.5 py-0.5">
+                  SQUAD POOL
+                </span>
+              ) : (
+                <span className="text-[var(--accent-primary)]">+10 PTS/TOKEN</span>
+              )}
             </div>
             
             <div className="flex items-baseline gap-2 my-2">
@@ -825,7 +914,7 @@ export default function ScannerChallenge({ challenge, sessionCode, onSubmitted }
           {/* Tile 2: False Positive Audit Meter */}
           <div className="p-3 bg-[var(--bg-base)] border-2 border-[var(--border-subtle)] flex flex-col justify-between">
             <div className="flex items-center justify-between text-[10px] text-gray-400 uppercase">
-              <span>BENIGN OUTLIER AUDITS</span>
+              <span>{isTeamMode ? 'TEAM INTELLIGENCE' : 'BENIGN OUTLIER AUDITS'}</span>
               <span className="text-[var(--success)]">{clearedFalsePositives.length}/3 CLEARED</span>
             </div>
 
@@ -926,6 +1015,39 @@ export default function ScannerChallenge({ challenge, sessionCode, onSubmitted }
 
         </div>
       </div>
+
+      {/* ─── TEAM BUDGET EXHAUSTION BANNER ─────────────────────── */}
+      {tokensRemaining <= 0 && (
+        <div 
+          className="p-3 bg-[rgba(255,0,85,0.15)] border-2 border-[var(--cyber-pink)] flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--cyber-pink)] font-bold shadow-[0_0_15px_rgba(255,0,85,0.2)]"
+          role="alert"
+        >
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>
+              {isTeamMode 
+                ? 'TEAM INVESTIGATION BUDGET EXHAUSTED: 0 TOKENS REMAINING' 
+                : 'INVESTIGATION BUDGET EXHAUSTED: 0 TOKENS REMAINING'}
+            </span>
+            <span className="text-gray-300 font-normal hidden sm:inline">
+              — Coordinate with teammates to file final warrant.
+            </span>
+          </div>
+          <button 
+            type="button"
+            onClick={() => {
+              tacticalAudio.playClick();
+              if (selectedEventIds.length === 1) {
+                setAccusedEventId(selectedEventIds[0]);
+              }
+              setAccuseModalOpen(true);
+            }} 
+            className="btn btn-primary bg-[var(--cyber-pink)] border-[var(--cyber-pink)] text-white text-[11px] py-1 px-3 uppercase shrink-0"
+          >
+            FILE WARRANT ⚖
+          </button>
+        </div>
+      )}
 
       {/* ─── ERROR BANNER ────────────────────────────────────────── */}
       {actionError && (
@@ -1183,6 +1305,26 @@ export default function ScannerChallenge({ challenge, sessionCode, onSubmitted }
               </button>
             );
           })()}
+
+          {/* Intelligence Dossier button */}
+          <button
+            type="button"
+            onClick={() => {
+              tacticalAudio.playDockSnap();
+              setHintModalOpen(true);
+            }}
+            className={`btn flex items-center gap-2 text-xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] ${
+              unlockedHints.length > 0
+                ? 'btn-secondary border-[var(--accent-primary)] text-[var(--accent-primary)] shadow-[0_0_8px_rgba(0,255,204,0.2)]'
+                : 'btn-secondary border-[var(--cyber-yellow)] text-[var(--cyber-yellow)] hover:border-[var(--accent-primary)]'
+            }`}
+            aria-label={`Open classified intelligence dossier, ${unlockedHints.length} of 3 tiers unlocked`}
+          >
+            <Sparkles className="w-4 h-4 text-[var(--cyber-yellow)]" />
+            <span>
+              INTEL DOSSIER ({unlockedHints.length > 0 ? `${unlockedHints.length}/3 DECRYPTED` : '1-3 TOKENS'})
+            </span>
+          </button>
         </div>
 
         {/* Right CTA: Final Accusation button */}
@@ -1206,6 +1348,37 @@ export default function ScannerChallenge({ challenge, sessionCode, onSubmitted }
           </button>
         </div>
       </div>
+
+      {/* ─── QUICK ACTIVE INTEL TICKER ───────────────────────── */}
+      {unlockedHints.length > 0 && (
+        <div 
+          className="p-3 bg-[rgba(0,255,204,0.05)] border-2 border-[var(--accent-primary)] flex items-center justify-between gap-3 text-xs shadow-[0_0_15px_rgba(0,255,204,0.1)] font-mono"
+          role="region"
+          aria-label="Active decrypted intelligence banner"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="rs-led-dot rs-led-cleared shrink-0" />
+            <span className="text-[10px] text-[var(--accent-primary)] font-black uppercase tracking-wider shrink-0">
+              ACTIVE INTEL // TIER {Math.max(...unlockedHints)}:
+            </span>
+            <span className="text-gray-200 truncate text-[11px]">
+              {unlockedHintDetails[Math.max(...unlockedHints)]?.hint || 'Intelligence decrypted. Cross-reference with active stream.'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              tacticalAudio.playDockSnap();
+              setHintModalOpen(true);
+            }}
+            className="text-[10px] text-[var(--accent-primary)] hover:underline uppercase shrink-0 font-bold flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
+            aria-label="Expand complete intelligence dossier"
+          >
+            <span>DOSSIER ({unlockedHints.length}/3)</span>
+            <span>→</span>
+          </button>
+        </div>
+      )}
 
       {/* ─── FILTERS & SEARCH ROW ────────────────────────────────── */}
       <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -1518,6 +1691,68 @@ export default function ScannerChallenge({ challenge, sessionCode, onSubmitted }
         </table>
       </div>
 
+      {/* ─── LIVE SQUAD INVESTIGATION TICKER // PROBE LOG ─────── */}
+      <div 
+        className="rs-panel p-4 bg-[var(--bg-card)] flex flex-col gap-3 font-mono text-xs border-2 border-[var(--border-subtle)]"
+        role="region"
+        aria-label="Investigation Audit Log"
+      >
+        <div className="flex items-center justify-between border-b-2 border-[var(--border-subtle)] pb-2">
+          <div className="flex items-center gap-2">
+            <PixelDataNode className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+            <span className="font-bold text-white uppercase tracking-wider">
+              {isTeamMode ? 'SQUAD INVESTIGATION LOG // REAL-TIME ACTIVITY' : 'INVESTIGATION AUDIT LOG // RECENT PROBES'}
+            </span>
+            <span className="rs-pixel-badge bg-[rgba(0,255,204,0.1)] text-[var(--accent-primary)] border-[var(--accent-primary)] text-[9px]">
+              {probeLog.length} EVENTS LOGGED
+            </span>
+          </div>
+          <span className="text-[10px] text-gray-500 uppercase">
+            AUTHORITATIVE TELEMETRY LOG
+          </span>
+        </div>
+
+        {probeLog.length === 0 ? (
+          <div className="p-3 bg-[var(--bg-base)] border border-[var(--border-subtle)] text-gray-500 text-center text-[11px]">
+            No investigation probes logged yet. Run Deep Trace, Scan Baseline, or Pattern Overlay to populate intelligence log.
+          </div>
+        ) : (
+          <div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto pr-1">
+            {probeLog.slice(-10).reverse().map((entry: any, pIdx: number) => {
+              const timeStr = entry.timestamp 
+                ? new Date(entry.timestamp).toLocaleTimeString() 
+                : '--:--:--';
+              return (
+                <div 
+                  key={entry.id || pIdx}
+                  className="p-2 bg-[var(--bg-base)] border border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-gray-500 text-[10px] shrink-0 font-mono">[{timeStr}]</span>
+                    {entry.probedBy && (
+                      <span className="rs-pixel-badge bg-[rgba(0,255,204,0.15)] text-[var(--accent-primary)] border-[var(--accent-primary)] text-[9px] shrink-0">
+                        {entry.probedBy}
+                      </span>
+                    )}
+                    <span className="font-bold text-cyan-300 shrink-0 font-mono">
+                      {entry.action}
+                    </span>
+                    <span className="text-gray-300 truncate">
+                      {entry.summary || entry.target || ''}
+                    </span>
+                  </div>
+                  {entry.target && entry.summary && (
+                    <span className="text-[10px] text-gray-400 font-mono shrink-0">
+                      TARGET: {entry.target}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       {/* ─── BASELINE PROFILE MODAL ──────────────────────────────── */}
       {baselineModalOpen && baselineData && (
         <div className="fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -1751,6 +1986,185 @@ export default function ScannerChallenge({ challenge, sessionCode, onSubmitted }
                 </button>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── CLASSIFIED INTELLIGENCE DOSSIER MODAL ───────────── */}
+      {hintModalOpen && (
+        <div 
+          className="fixed inset-0 bg-black/90 backdrop-blur-md z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="intel-dossier-title"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setHintModalOpen(false);
+          }}
+        >
+          <div className="rs-panel rs-panel-active max-w-2xl w-full p-6 bg-[var(--bg-card)] flex flex-col gap-5 border-2 border-[var(--border-subtle)] shadow-[0_0_25px_rgba(0,255,204,0.15)] text-xs">
+            
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b-2 border-[var(--border-subtle)] pb-3">
+              <div className="flex items-center gap-2.5">
+                <Sparkles className="w-5 h-5 text-[var(--cyber-yellow)] animate-pulse" />
+                <div>
+                  <div className="text-[10px] text-[var(--accent-primary)] font-bold tracking-widest uppercase">
+                    CODENEX FORENSICS // TACTICAL INTELLIGENCE LADDER
+                  </div>
+                  <h3 id="intel-dossier-title" className="text-base font-black text-white tracking-wider uppercase">
+                    CLASSIFIED ADAPTIVE INTEL DOSSIER
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHintModalOpen(false)}
+                className="text-gray-400 hover:text-white text-base p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
+                aria-label="Close intelligence dossier"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Budget warning & tokens badge */}
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-[var(--bg-base)] border border-[var(--border-subtle)]">
+              <div className="flex items-center gap-2">
+                <span className="text-gray-300">INVESTIGATION TOKENS AVAILABLE:</span>
+                <span className={`font-black text-sm ${tokensRemaining <= 2 ? 'text-[var(--cyber-pink)]' : 'text-[var(--accent-primary)]'}`}>
+                  {tokensRemaining} / {defaultBudget}
+                </span>
+              </div>
+              <div className="text-[10px] text-gray-400">
+                ⚠ Unused tokens grant +10 pts each upon solving
+              </div>
+            </div>
+
+            {/* 3 Tier Cards */}
+            <div className="flex flex-col gap-3 max-h-[60vh] overflow-y-auto pr-1">
+              {[
+                {
+                  tier: 1,
+                  title: 'TELEMETRY TRIAGE',
+                  cost: 1,
+                  desc: 'Differentiates benign volumetric operational spikes (backups, cascades) from covert channels.',
+                },
+                {
+                  tier: 2,
+                  title: 'CADENCE CORRELATION',
+                  cost: 2,
+                  desc: 'Reveals mathematical wall-clock cadence patterns and timing periodicity analysis.',
+                },
+                {
+                  tier: 3,
+                  title: 'RELAY FORENSICS',
+                  cost: 3,
+                  desc: 'Pinpoints specific suspicious events, anomalous endpoints, and egress relay discrepancies.',
+                },
+              ].map(({ tier, title, cost, desc }) => {
+                const isUnlocked = unlockedHints.includes(tier);
+                const details = unlockedHintDetails[tier];
+                const canAfford = tokensRemaining >= cost;
+                const isRequesting = requestingHintTier === tier;
+
+                return (
+                  <div
+                    key={tier}
+                    className={`p-4 border-2 transition-all flex flex-col gap-2 ${
+                      isUnlocked
+                        ? 'border-[var(--accent-primary)] bg-[rgba(0,255,204,0.04)] shadow-[0_0_12px_rgba(0,255,204,0.1)]'
+                        : canAfford
+                        ? 'border-[var(--border-subtle)] bg-[var(--bg-base)] hover:border-gray-600'
+                        : 'border-red-900/30 bg-red-950/10 opacity-75'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className={`rs-led-dot ${isUnlocked ? 'rs-led-cleared' : canAfford ? 'rs-led-active' : 'rs-led-danger'}`} />
+                        <span className="font-bold uppercase tracking-wider text-white">
+                          TIER {tier}: {title}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {isUnlocked ? (
+                          <span className="rs-pixel-badge bg-[rgba(0,255,204,0.15)] text-[var(--accent-primary)] border-[var(--accent-primary)]">
+                            DECRYPTED ✓
+                          </span>
+                        ) : (
+                          <span className={`rs-pixel-badge ${
+                            canAfford
+                              ? 'bg-[rgba(252,238,10,0.1)] text-[var(--cyber-yellow)] border-[var(--cyber-yellow)]'
+                              : 'bg-[rgba(255,0,85,0.1)] text-[var(--cyber-pink)] border-[var(--cyber-pink)]'
+                          }`}>
+                            COST: {cost} {cost === 1 ? 'PROBE' : 'PROBES'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {isUnlocked ? (
+                      <div className="mt-1 p-3 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-gray-100 text-xs leading-relaxed font-mono">
+                        {details?.hint || 'Intelligence unlocked. Inspect telemetry stream according to guidance.'}
+                      </div>
+                    ) : (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-1">
+                        <p className="text-[11px] text-gray-400 leading-snug">
+                          {desc}
+                        </p>
+                        <button
+                          type="button"
+                          disabled={!canAfford || isExecutingProbe}
+                          onClick={async () => {
+                            setRequestingHintTier(tier);
+                            try {
+                              await executeProbe('REQUEST_HINT', { tier });
+                            } finally {
+                              setRequestingHintTier(null);
+                            }
+                          }}
+                          className={`btn text-xs px-3 py-1.5 shrink-0 uppercase transition-all ${
+                            isUnlocked
+                              ? 'btn-secondary opacity-50 cursor-default'
+                              : canAfford
+                              ? 'btn-primary shadow-[0_0_10px_rgba(0,255,204,0.3)]'
+                              : 'btn-secondary opacity-40 cursor-not-allowed'
+                          }`}
+                          aria-label={
+                            canAfford
+                              ? `Decrypt Tier ${tier} intelligence for ${cost} probe tokens`
+                              : `Insufficient probe tokens to decrypt Tier ${tier}`
+                          }
+                        >
+                          {isRequesting ? (
+                            <span className="flex items-center gap-1.5">
+                              <span className="animate-spin">⚙</span> DECRYPTING...
+                            </span>
+                          ) : canAfford ? (
+                            `DECRYPT INTEL (-${cost} ⚡)`
+                          ) : (
+                            `NEEDS ${cost} TOKENS`
+                          )}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="flex items-center justify-between pt-3 border-t-2 border-[var(--border-subtle)]">
+              <span className="text-[10px] text-gray-500">
+                CODENEX FORENSICS PROTOCOL // INTEL-9B
+              </span>
+              <button
+                type="button"
+                onClick={() => setHintModalOpen(false)}
+                className="btn btn-secondary text-xs uppercase"
+              >
+                CLOSE DOSSIER [ESC]
+              </button>
+            </div>
+
           </div>
         </div>
       )}

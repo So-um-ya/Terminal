@@ -16,6 +16,7 @@ import { prisma } from '../lib/prisma';
 import type { Session, SessionStatus } from '@prisma/client';
 import { validateQuestionTypeSemantics } from '../routes/games';
 import { deriveStageModeFromStatus } from './sessionService';
+import { registry, isTemplatePlayable } from '../engine';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. STATE MACHINE
@@ -96,6 +97,19 @@ export async function preflightGameForHosting(game: any): Promise<PreflightResul
     return { ok: false, issues: [{ questionNumber: 0, message: 'Game not found.' }] };
   }
 
+  // Guard against unplayable or coming soon templates
+  if (!game.template || !isTemplatePlayable(game.template)) {
+    return {
+      ok: false,
+      issues: [
+        {
+          questionNumber: 0,
+          message: `Game mode "${game.template || 'UNKNOWN'}" is Coming Soon and cannot be hosted as a live session yet.`,
+        },
+      ],
+    };
+  }
+
   if (!game.name || !String(game.name).trim()) {
     issues.push({ questionNumber: 0, message: 'Game has no title. Add a title before hosting.' });
   }
@@ -147,13 +161,89 @@ function stableStringify(value: any): string {
   return JSON.stringify(value);
 }
 
+export interface SessionTeamModeOverrides {
+  teamsEnabled?: boolean;
+  maxTeamSize?: number;
+}
+
+/**
+ * Authoritatively resolve teamsEnabled and maxTeamSize for a live session.
+ * Respects template capability constraints (DISABLED, REQUIRED, OPTIONAL)
+ * and validates maxTeamSize bounds (integer 2..10).
+ */
+export function resolveSessionTeamMode(
+  templateId: string | undefined,
+  game: { teamsEnabled?: boolean; maxTeamSize?: number },
+  overrides?: SessionTeamModeOverrides
+): { teamsEnabled: boolean; maxTeamSize: number } {
+  const template = templateId ? registry.getTemplate(templateId) : undefined;
+  const teamCapability = template?.capabilities?.teams ?? 'OPTIONAL';
+
+  if (overrides?.teamsEnabled !== undefined && typeof overrides.teamsEnabled !== 'boolean') {
+    const err: any = new Error('teamsEnabled must be a boolean.');
+    err.status = 400;
+    err.code = 'INVALID_TEAM_MODE';
+    throw err;
+  }
+
+  let resolvedTeamsEnabled: boolean;
+  if (teamCapability === 'DISABLED') {
+    if (overrides?.teamsEnabled === true) {
+      const err: any = new Error(`Template "${templateId}" does not support team mode.`);
+      err.status = 400;
+      err.code = 'INVALID_TEAM_MODE';
+      throw err;
+    }
+    resolvedTeamsEnabled = false;
+  } else if (teamCapability === 'REQUIRED') {
+    if (overrides?.teamsEnabled === false) {
+      const err: any = new Error(`Template "${templateId}" requires team mode.`);
+      err.status = 400;
+      err.code = 'INVALID_TEAM_MODE';
+      throw err;
+    }
+    resolvedTeamsEnabled = true;
+  } else {
+    // OPTIONAL or unspecified
+    if (overrides?.teamsEnabled !== undefined) {
+      resolvedTeamsEnabled = Boolean(overrides.teamsEnabled);
+    } else {
+      resolvedTeamsEnabled = Boolean(game.teamsEnabled);
+    }
+  }
+
+  let resolvedMaxTeamSize: number;
+  if (overrides?.maxTeamSize !== undefined) {
+    const size = overrides.maxTeamSize;
+    if (typeof size !== 'number' || !Number.isInteger(size) || size < 2 || size > 10) {
+      const err: any = new Error('maxTeamSize must be an integer between 2 and 10.');
+      err.status = 400;
+      err.code = 'INVALID_MAX_TEAM_SIZE';
+      throw err;
+    }
+    resolvedMaxTeamSize = size;
+  } else {
+    const gameSize = Number(game.maxTeamSize);
+    resolvedMaxTeamSize = (Number.isInteger(gameSize) && gameSize >= 2 && gameSize <= 10)
+      ? gameSize
+      : (gameSize > 10 ? 10 : 4);
+  }
+
+  return { teamsEnabled: resolvedTeamsEnabled, maxTeamSize: resolvedMaxTeamSize };
+}
+
 /**
  * Freeze the exact game configuration (including correct answers, scoring and
  * timer rules) that a live session must use. The live session reads ONLY this
  * snapshot — later edits to the original Game/Challenge rows affect future
  * sessions only.
  */
-export function freezeGameSnapshot(game: any): { snapshot: any; snapshotVersion: string } {
+export function freezeGameSnapshot(
+  game: any,
+  overrides?: SessionTeamModeOverrides
+): { snapshot: any; snapshotVersion: string } {
+  const { teamsEnabled, maxTeamSize } = resolveSessionTeamMode(game.template, game, overrides);
+
   const challenges: any[] = (game.challenges || [])
     .slice()
     .sort((a: any, b: any) => (a.position || 0) - (b.position || 0))
@@ -175,8 +265,8 @@ export function freezeGameSnapshot(game: any): { snapshot: any; snapshotVersion:
     gameId: game.id,
     gameName: game.name,
     template: game.template,
-    teamsEnabled: Boolean(game.teamsEnabled),
-    maxTeamSize: Number(game.maxTeamSize) || 4,
+    teamsEnabled,
+    maxTeamSize,
     speedBonus: Boolean(game.speedBonus),
     allowLateJoin: Boolean(game.allowLateJoin),
     leaderboardVisibility: game.leaderboardVisibility || 'LIVE',
@@ -270,7 +360,11 @@ const ACTIVELY_HOSTED = ['LOBBY', 'STARTING', 'ROUND_ACTIVE', 'ROUND_LOCKED', 'Q
  *  - the room code is unique and collision-checked;
  *  - the game snapshot is frozen inside the same transaction as the session.
  */
-export async function hostGameForGameMaster(gmId: string, gameId: string): Promise<HostSessionResult> {
+export async function hostGameForGameMaster(
+  gmId: string,
+  gameId: string,
+  overrides?: SessionTeamModeOverrides
+): Promise<HostSessionResult> {
   // Reuse an active session hosted by this GM for this game (prevents duplicates)
   const existing = await prisma.session.findFirst({
     where: {
@@ -305,7 +399,7 @@ export async function hostGameForGameMaster(gmId: string, gameId: string): Promi
     throw err;
   }
 
-  const { snapshot, snapshotVersion } = freezeGameSnapshot(game);
+  const { snapshot, snapshotVersion } = freezeGameSnapshot(game, overrides);
 
   // Find or create the backing Event for this game + GM (no duplicate events)
   let event = await prisma.event.findFirst({

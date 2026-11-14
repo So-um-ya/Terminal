@@ -1,19 +1,20 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import type { Game, Challenge, ChallengeType, Difficulty } from '../types';
 import {
-  ArrowLeft, Plus, Trash2, ChevronDown, ChevronUp, Copy,
-  Save, Rocket, GripVertical, Check, Zap, Clock, HelpCircle, Play, AlertCircle, X
+  Plus, Trash2, ChevronDown, ChevronUp, Copy,
+  Save, Rocket, GripVertical, Zap, Clock, HelpCircle, Play, AlertCircle, X
 } from 'lucide-react';
 import { BrutalistPanel, BrutalistButton } from '../components/ui/Brutalist';
 import { TerminalBackButton } from '../components/ui/TerminalBackButton';
 import { TerminalModal, TerminalButton } from '../components/ui';
+import { ScenarioChallengeEditor } from '../components/editors/ScenarioChallengeEditor';
 
 const OPTION_LABELS = ['A', 'B', 'C', 'D'];
 
-export function normalizeChallengeType(
+function normalizeChallengeType(
   targetType: ChallengeType,
   current: Challenge
 ): Partial<Challenge> {
@@ -107,19 +108,17 @@ function ChallengeEditor({
   const [isSaving, setIsSaving] = useState(false);
   const [local, setLocal] = useState<Challenge>(challenge);
   const localRef = useRef(local);
-  localRef.current = local;
+  useEffect(() => { localRef.current = local; }, [local]);
   const [hasChanges, setHasChanges] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!hasChanges) {
-      setLocal(challenge);
-    }
-  }, [challenge, hasChanges]);
+  const [prevChallenge, setPrevChallenge] = useState(challenge);
+  if (!hasChanges && challenge !== prevChallenge) {
+    setPrevChallenge(challenge);
+    setLocal(challenge);
+  }
 
-  useEffect(() => {
-    onDirtyChange?.(challenge.id, hasChanges, save);
-  }, [hasChanges, challenge.id]);
+
 
   function update(updates: Partial<Challenge>) {
     const updated = { ...local, ...updates };
@@ -228,7 +227,7 @@ function ChallengeEditor({
     setValidationError(null);
   }
 
-  async function save(): Promise<boolean> {
+  const save = useCallback(async (): Promise<boolean> => {
     const cur = localRef.current;
     setValidationError(null);
     if (!cur.prompt || cur.prompt.trim() === '') {
@@ -265,7 +264,7 @@ function ChallengeEditor({
 
     setIsSaving(true);
     try {
-      const { id, config, ...data } = cur as any;
+      const { id, config: _config, ...data } = cur as any;
       const res = await api.patch(`/games/${gameId}/challenges/${id}`, {
         ...data,
         options: cur.options,
@@ -281,7 +280,11 @@ function ChallengeEditor({
     } finally {
       setIsSaving(false);
     }
-  }
+  }, [gameId, onUpdate]);
+
+  useEffect(() => {
+    onDirtyChange?.(challenge.id, hasChanges, save);
+  }, [hasChanges, challenge.id, onDirtyChange, save]);
 
   return (
     <div className={`border-2 transition-colors ${isExpanded ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)]' : 'border-[var(--border-brutal)] bg-[var(--bg-surface)]'}`}>
@@ -987,7 +990,7 @@ export default function GameEditorPage() {
     await queryClient.invalidateQueries({ queryKey: ['game', id] });
     return true;
   }
-  
+
   const activeRound = { id: 'default', title: 'QUESTION BANK', challenges: game?.challenges || [] };
 
   async function addChallenge() {
@@ -1079,6 +1082,76 @@ export default function GameEditorPage() {
 
   if (isLoading) return <div className="min-h-screen flex items-center justify-center font-mono uppercase">LOADING MODULE...</div>;
   if (!game) return <div className="min-h-screen flex items-center justify-center font-mono uppercase text-[var(--error)]">MODULE CORRUPTED</div>;
+
+  const backUrl = clubId ? `/clubs/${clubId}` : '/gm?tab=games';
+
+  // CATEGORY B: BUILT-IN DEVELOPER-BUILT EXPERIENCE GUARD
+  // Built-in games (The Witness, Rogue Scanner, Signal Router, Silent Mission, Logic Heist, The Threshold, Bug Hunt, Data Hunt)
+  // are complete predefined experiences maintained in the codebase. GMs do not author questions/scenarios for them.
+  if (game.template !== 'QUIZ' && game.template !== 'RAPID_FIRE') {
+    return (
+      <div className="min-h-screen flex flex-col bg-[#05070f] font-mono text-[#e6edf3]">
+        <header className="bg-[#0c1017] border-b border-[#1a222e] px-4 py-3 flex items-center justify-between sticky top-0 z-50">
+          <div className="flex items-center gap-3">
+            <TerminalBackButton
+              to={backUrl}
+              label="[ BACK TO LIBRARY ]"
+            />
+            <span className="text-white font-black text-sm uppercase">{game.name}</span>
+            <span className="text-[9px] px-2 py-0.5 font-black uppercase tracking-wider bg-[#a855f7]/15 border border-[#a855f7]/40 text-[#a855f7]">
+              BUILT-IN ENGINE
+            </span>
+          </div>
+
+          <BrutalistButton onClick={startSession} variant="primary" className="text-xs px-4 py-2 font-black flex items-center gap-2">
+            <Play size={13} fill="black" /> HOST GAME
+          </BrutalistButton>
+        </header>
+
+        <div className="flex-1 flex items-center justify-center p-6">
+          <div className="max-w-xl w-full bg-[#0c1017] border-2 border-[#a855f7] p-6 sm:p-8 shadow-[8px_8px_0px_#000] flex flex-col gap-5">
+            <div className="flex items-center gap-2 text-[#a855f7]">
+              <span className="w-2.5 h-2.5 bg-[#a855f7]" style={{ borderRadius: 0 }} />
+              <span className="text-xs font-black tracking-widest uppercase">// CATEGORY B: BUILT-IN DEVELOPER EXPERIENCE</span>
+            </div>
+
+            <div>
+              <h1 className="text-xl font-black text-white uppercase tracking-tight">{game.name}</h1>
+              <div className="text-xs text-[#5e6b7c] font-bold mt-1 uppercase">
+                ENGINE FORMAT: {game.template} • STATUS: {game.status}
+              </div>
+            </div>
+
+            <div className="p-4 bg-[#080b0f] border border-[#1a222e] text-xs text-[#c9d1d9] leading-relaxed">
+              <strong className="text-white block mb-1">Developer-Built Experience Notice:</strong>
+              This game is a complete predefined tournament experience maintained directly by developers in the codebase. All scenarios, challenges, telemetry, and scoring logic are built-in.
+              Game Masters do not need to edit questions or author scenarios.
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
+              <BrutalistButton
+                onClick={startSession}
+                variant="primary"
+                className="w-full sm:flex-1 py-3 text-xs font-black flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Play size={14} fill="black" />
+                <span>HOST THIS GAME NOW</span>
+              </BrutalistButton>
+
+              <button
+                type="button"
+                onClick={() => navigate(backUrl)}
+                className="w-full sm:w-auto px-5 py-3 text-xs font-bold text-[#8b99aa] hover:text-white bg-[#080b0f] border border-[#2d3848] hover:border-[#48566a] transition-all cursor-pointer"
+                style={{ borderRadius: 0 }}
+              >
+                [ BACK TO GAMES LIBRARY ]
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const totalQ = game.challenges ? game.challenges.length : 0;
 
@@ -1323,6 +1396,24 @@ export default function GameEditorPage() {
             ) : (
               <div className="flex flex-col gap-4">
                 {activeRound.challenges.map((c, i) => {
+                  const isScenario = ['BUG_HUNT', 'ROGUE_SCANNER', 'SILENT_MISSION', 'SIGNAL_ROUTER', 'THE_THRESHOLD', 'THE_WITNESS'].includes(game.template);
+                  if (isScenario) {
+                    return (
+                      <ScenarioChallengeEditor
+                        key={c.id}
+                        challenge={c}
+                        index={i}
+                        total={activeRound.challenges.length}
+                        gameId={game.id}
+                        template={game.template}
+                        onUpdate={() => queryClient.invalidateQueries({ queryKey: ['game', id] })}
+                        onDelete={() => deleteChallenge(c.id)}
+                        onDuplicate={() => duplicateChallenge(c)}
+                        onMoveUp={() => moveChallenge(i, 'up')}
+                        onMoveDown={() => moveChallenge(i, 'down')}
+                      />
+                    );
+                  }
                   const EditorComponent = game.template === 'DATA_HUNT' ? DataHuntEditor : game.template === 'LOGIC_HEIST' ? LogicHeistEditor : ChallengeEditor;
                   return (
                     <EditorComponent

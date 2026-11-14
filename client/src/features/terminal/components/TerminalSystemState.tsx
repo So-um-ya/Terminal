@@ -9,8 +9,8 @@
  * Every state must feel like part of the TERMINAL operating environment.
  */
 
-import React, { useEffect, useState, useRef } from 'react';
-import { AlertTriangle, RefreshCw, WifiOff, Wifi, Zap } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { RefreshCw, WifiOff, Wifi, Zap } from 'lucide-react';
 import { TerminalSprite } from '../sprites/TerminalSprite';
 export { TerminalSprite };
 
@@ -18,28 +18,7 @@ export { TerminalSprite };
 // HELPERS
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Map raw HTTP status / error codes to TERMINAL-language messages */
-export function mapApiError(err: any): { code: string; message: string; hint?: string } {
-  const status = err?.response?.status;
-  const serverMsg = err?.response?.data?.error || err?.response?.data?.message || '';
 
-  if (!status && !err?.response) {
-    return { code: 'NETWORK_OFFLINE', message: 'Unable to reach TERMINAL network.', hint: 'Check your connection and retry.' };
-  }
-
-  switch (status) {
-    case 400: return { code: 'INVALID_INPUT', message: serverMsg || 'Input validation failed.', hint: 'Review the fields and try again.' };
-    case 401: return { code: 'ACCESS_DENIED', message: 'Authentication credentials invalid or expired.', hint: 'Re-authenticate and try again.' };
-    case 403: return { code: 'OPERATION_NOT_AUTHORIZED', message: serverMsg || 'You do not have permission for this action.', hint: 'Contact your Game Master.' };
-    case 404: return { code: 'RESOURCE_NOT_FOUND', message: serverMsg || 'The requested resource does not exist.', hint: 'Verify the handle, code, or path.' };
-    case 409: return { code: 'CONFLICT', message: serverMsg || 'This resource already exists or is in conflict.', hint: undefined };
-    case 422: return { code: 'INVALID_INPUT', message: serverMsg || 'The submitted data is malformed.', hint: 'Check all fields and retry.' };
-    case 429: return { code: 'RATE_LIMITED', message: 'Too many requests. Slow down.', hint: 'Wait a moment before retrying.' };
-    default:
-      if (status >= 500) return { code: 'TERMINAL_SERVICE_ERROR', message: 'An internal system failure occurred.', hint: 'Try again. If persists, contact Admin.' };
-      return { code: 'UNKNOWN_ERROR', message: serverMsg || 'An unexpected error occurred.', hint: undefined };
-  }
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 1. TerminalLoading — Indeterminate + optional progress
@@ -519,7 +498,7 @@ export const TerminalReconnect: React.FC<TerminalReconnectProps> = ({
 // 9. TerminalStatus — Inline connection status indicator
 // ─────────────────────────────────────────────────────────────────────────────
 
-type ConnectionStatus = 'online' | 'offline' | 'reconnecting';
+export type ConnectionStatus = 'online' | 'offline' | 'reconnecting' | 'degraded';
 
 interface TerminalStatusProps {
   status: ConnectionStatus;
@@ -549,6 +528,13 @@ export const TerminalStatus: React.FC<TerminalStatusProps> = ({
       dot: 'bg-amber-400 animate-pulse',
       text: 'text-amber-300',
       glyph: '◐',
+      bg: 'bg-amber-950/60',
+      border: 'border-amber-500/60',
+    },
+    degraded: {
+      dot: 'bg-amber-400',
+      text: 'text-amber-300',
+      glyph: '⚠',
       bg: 'bg-amber-950/60',
       border: 'border-amber-500/60',
     },
@@ -753,52 +739,7 @@ export const TerminalNotFound: React.FC<TerminalNotFoundProps> = ({
 );
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 13. useSocketStatus — Hook for real-time socket status
-// ─────────────────────────────────────────────────────────────────────────────
 
-import { getSocket } from '../../../lib/socket';
-
-export function useSocketStatus(): ConnectionStatus {
-  const [status, setStatus] = useState<ConnectionStatus>(() => {
-    try {
-      const s = getSocket();
-      return s.connected ? 'online' : 'offline';
-    } catch {
-      return 'offline';
-    }
-  });
-
-  useEffect(() => {
-    let socket: ReturnType<typeof getSocket>;
-    try {
-      socket = getSocket();
-    } catch {
-      return;
-    }
-
-    const onConnect = () => setStatus('online');
-    const onDisconnect = () => setStatus('offline');
-    const onReconnecting = () => setStatus('reconnecting');
-    const onReconnectFailed = () => setStatus('offline');
-    const onReconnect = () => setStatus('online');
-
-    socket.on('connect', onConnect);
-    socket.on('disconnect', onDisconnect);
-    socket.io.on('reconnect_attempt', onReconnecting);
-    socket.io.on('reconnect_failed', onReconnectFailed);
-    socket.io.on('reconnect', onReconnect);
-
-    return () => {
-      socket.off('connect', onConnect);
-      socket.off('disconnect', onDisconnect);
-      socket.io.off('reconnect_attempt', onReconnecting);
-      socket.io.off('reconnect_failed', onReconnectFailed);
-      socket.io.off('reconnect', onReconnect);
-    };
-  }, []);
-
-  return status;
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 14. Compact inline state renderer for terminal output stream

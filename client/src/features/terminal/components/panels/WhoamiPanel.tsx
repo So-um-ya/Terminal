@@ -1,6 +1,6 @@
 import React from 'react';
 import { PanelFrame } from './PanelFrame';
-import { ShieldCheck, Award, Terminal as TerminalIcon, Sparkles } from 'lucide-react';
+import { ShieldCheck, Award } from 'lucide-react';
 
 interface WhoamiPanelProps {
   data: any;

@@ -1,6 +1,6 @@
 import React from 'react';
 import { PanelFrame } from './PanelFrame';
-import { Calendar, Flag, Trophy, Clock } from 'lucide-react';
+import { Trophy, Clock } from 'lucide-react';
 
 interface EventsPanelProps {
   data: any;

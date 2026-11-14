@@ -11,7 +11,7 @@ export interface SpotlightModuleConfig {
   keyHint: string;
 }
 
-export const ALL_SPOTLIGHT_MODULES: SpotlightModuleConfig[] = [
+const ALL_SPOTLIGHT_MODULES: SpotlightModuleConfig[] = [
   { id: 'question', label: 'QUESTION', keyHint: 'Q' },
   { id: 'leaderboard', label: 'LEADERBOARD', keyHint: 'L' },
   { id: 'teams-progress', label: 'PROGRESS', keyHint: 'T' },
@@ -114,7 +114,7 @@ export function SpotlightModule({
               onClick={() => onExpand(id)}
               title={`Expand to Projector Spotlight [${shortcutHint}]`}
               aria-label={`Expand ${title} to projector spotlight (Shortcut: ${shortcutHint})`}
-              className="p-1 text-[#8b99aa] hover:text-[#00ffcc] hover:bg-[#1b2432] border border-transparent hover:border-[#2d3848] transition-all cursor-pointer flex items-center gap-1 text-[10px] font-mono"
+              className="term-touch-target min-w-[36px] min-h-[36px] justify-center p-1 text-[#8b99aa] hover:text-[#00ffcc] hover:bg-[#1b2432] border border-transparent hover:border-[#2d3848] transition-all term-focus-ring cursor-pointer flex items-center gap-1 text-[10px] font-mono"
             >
               <Maximize2 size={13} />
               <span className="hidden sm:inline text-[9px] text-[#5e6b7c]">[{shortcutHint}]</span>
@@ -214,7 +214,7 @@ export function SpotlightModule({
                   <button
                     onClick={onToggleAudienceMode}
                     title={isAudienceMode ? 'Disable Audience Privacy (Show GM controls)' : 'Enable Audience Mode (Hide GM controls for student projector)'}
-                    className={`flex items-center gap-1.5 px-2.5 py-1.5 text-[10px] font-black border transition-all cursor-pointer ${
+                    className={`term-touch-target min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-black border transition-all term-focus-ring cursor-pointer ${
                       isAudienceMode
                         ? 'bg-[rgba(252,238,10,0.2)] text-[#fcee0a] border-[#fcee0a]'
                         : 'bg-[#0f141c] text-[#8b99aa] hover:text-white border-[#2d3848]'
@@ -229,7 +229,7 @@ export function SpotlightModule({
                 <button
                   onClick={toggleBrowserFullscreen}
                   title="Toggle Browser Fullscreen Mode [F]"
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 bg-[#0f141c] hover:bg-[#161c24] text-[#8b99aa] hover:text-[#00ffcc] border border-[#2d3848] text-[10px] font-black transition-all cursor-pointer"
+                  className="term-touch-target min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 bg-[#0f141c] hover:bg-[#161c24] text-[#8b99aa] hover:text-[#00ffcc] border border-[#2d3848] text-[10px] font-black transition-all term-focus-ring cursor-pointer"
                 >
                   <Monitor size={13} />
                   <span className="hidden md:inline">{isFullscreen ? 'EXIT FS' : 'FULLSCREEN [F]'}</span>
@@ -240,7 +240,7 @@ export function SpotlightModule({
                   onClick={onMinimize}
                   title="Minimize back to dashboard [ESC]"
                   aria-label="Minimize back to host dashboard (Escape)"
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-[#ff3366] hover:bg-[#ff1a53] text-white border-2 border-black shadow-[2px_2px_0_0_#000] text-xs font-black transition-all cursor-pointer"
+                  className="term-touch-target min-h-[38px] flex items-center gap-1.5 px-3.5 py-1.5 bg-[#ff3366] hover:bg-[#ff1a53] text-white border-2 border-black shadow-[2px_2px_0_0_#000] text-xs font-black transition-all term-focus-ring cursor-pointer"
                 >
                   <Minimize2 size={14} />
                   <span>[ESC] MINIMIZE</span>

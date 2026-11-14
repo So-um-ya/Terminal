@@ -1,6 +1,6 @@
 import React from 'react';
 import { PanelFrame } from './PanelFrame';
-import { Trophy, Award, Zap, Star, ShieldCheck, Flame, Medal } from 'lucide-react';
+import { Trophy, Award, Zap, Star, ShieldCheck, Flame, Medal, Lock, Check } from 'lucide-react';
 
 interface WonPanelProps {
   data: any;
@@ -152,9 +152,9 @@ export const WonPanel: React.FC<WonPanelProps> = ({ data, onClose }) => {
                   </p>
                   <div className="mt-2 text-[9px] font-mono font-bold flex items-center gap-1">
                     {m.unlocked ? (
-                      <span className="text-emerald-400">✓ UNLOCKED & RECORDED</span>
+                      <span className="text-emerald-400 flex items-center gap-1"><Check size={11} /><span>UNLOCKED & RECORDED</span></span>
                     ) : (
-                      <span className="text-zinc-600">🔒 LOCKED // IN PROGRESS</span>
+                      <span className="text-zinc-600 flex items-center gap-1"><Lock size={11} /><span>LOCKED // IN PROGRESS</span></span>
                     )}
                   </div>
                 </div>

@@ -1,12 +1,13 @@
 import React from 'react';
 import { PanelFrame } from './PanelFrame';
-import { Keyboard, Terminal } from 'lucide-react';
+import { Keyboard } from 'lucide-react';
 
 interface HelpPanelProps {
   onClose: () => void;
+  onSelectCommand?: (cmd: string) => void;
 }
 
-export const HelpPanel: React.FC<HelpPanelProps> = ({ onClose }) => {
+export const HelpPanel: React.FC<HelpPanelProps> = ({ onClose, onSelectCommand }) => {
   const commandSections = [
     {
       title: 'CORE & IDENTITY',
@@ -14,7 +15,7 @@ export const HelpPanel: React.FC<HelpPanelProps> = ({ onClose }) => {
       commands: [
         {
           name: 'help',
-          usage: 'help [cmd]',
+          usage: 'help',
           desc: 'Display interactive manual or details for specific command'
         },
         {
@@ -45,12 +46,12 @@ export const HelpPanel: React.FC<HelpPanelProps> = ({ onClose }) => {
       commands: [
         {
           name: 'team',
-          usage: 'team [-c|-j name]',
+          usage: 'team',
           desc: 'Manage squad formation, establish or join a battle team'
         },
         {
           name: 'collab',
-          usage: 'collab [user]',
+          usage: 'collab',
           desc: 'Open peer collaboration network or dispatch invite to username'
         },
         {
@@ -76,7 +77,7 @@ export const HelpPanel: React.FC<HelpPanelProps> = ({ onClose }) => {
         },
         {
           name: 'battle',
-          usage: 'battle -c <CODE>',
+          usage: 'battle -c ',
           desc: 'Join a live multiplayer combat arena session using room code'
         }
       ]
@@ -128,10 +129,16 @@ export const HelpPanel: React.FC<HelpPanelProps> = ({ onClose }) => {
 
               <div className="divide-y divide-zinc-800/60">
                 {section.commands.map(cmd => (
-                  <div key={cmd.name} className="py-2 flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
-                    <div className="w-44 text-cyan-300 font-bold shrink-0">
-                      {cmd.usage}
-                    </div>
+                  <div key={cmd.name} className="py-2 flex flex-col sm:flex-row sm:items-baseline justify-between gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onSelectCommand?.(cmd.usage)}
+                      className="w-48 text-left text-cyan-300 hover:text-white font-bold shrink-0 hover:underline cursor-pointer flex items-center gap-1.5 py-1 term-focus-ring"
+                      title={`Click to populate '${cmd.usage}' into prompt`}
+                    >
+                      <span className="text-zinc-600">$</span>
+                      <span>{cmd.usage}</span>
+                    </button>
                     <div className="text-zinc-400 text-[11px] flex-1">
                       {cmd.desc}
                     </div>

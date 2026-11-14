@@ -1,0 +1,266 @@
+{
+  "runId": "run_2026-11-03T04-58-24-570Z",
+  "timestamp": "2026-11-03T04:58:35.926Z",
+  "viewportsTested": [
+    "1920x1080",
+    "1366x768",
+    "390x844"
+  ],
+  "databaseTarget": "postgresql://postgres:****@localhost:5432/terminal_test",
+  "routes": {
+    "01_login": {
+      "1920x1080": {
+        "route": "http://localhost:5173/login",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "1920x1080_01_login.png",
+        "httpStatus": 200
+      },
+      "1366x768": {
+        "route": "http://localhost:5173/login",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "1366x768_01_login.png",
+        "httpStatus": 200
+      },
+      "390x844": {
+        "route": "http://localhost:5173/login",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "390x844_01_login.png",
+        "httpStatus": 200
+      }
+    },
+    "02_gm_overview": {
+      "1920x1080": {
+        "route": "http://localhost:5173/gm",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "1920x1080_02_gm_overview.png",
+        "httpStatus": 200
+      },
+      "1366x768": {
+        "route": "http://localhost:5173/gm",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "1366x768_02_gm_overview.png",
+        "httpStatus": 200
+      },
+      "390x844": {
+        "route": "http://localhost:5173/gm",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "390x844_02_gm_overview.png",
+        "httpStatus": 200
+      }
+    },
+    "03_gm_games_library": {
+      "1920x1080": {
+        "route": "http://localhost:5173/gm?tab=games",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "1920x1080_03_gm_games_library.png",
+        "httpStatus": 200
+      },
+      "1366x768": {
+        "route": "http://localhost:5173/gm?tab=games",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "1366x768_03_gm_games_library.png",
+        "httpStatus": 200
+      },
+      "390x844": {
+        "route": "http://localhost:5173/gm?tab=games",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "390x844_03_gm_games_library.png",
+        "httpStatus": 200
+      }
+    },
+    "05_builtin_rogue_scanner": {
+      "1920x1080": {
+        "route": "http://localhost:5173/games/cmvtt6xjz00015jy4k74fwess/edit",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "1920x1080_05_builtin_rogue_scanner.png",
+        "httpStatus": 200
+      },
+      "1366x768": {
+        "route": "http://localhost:5173/games/cmvtt6xjz00015jy4k74fwess/edit",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "1366x768_05_builtin_rogue_scanner.png",
+        "httpStatus": 200
+      },
+      "390x844": {
+        "route": "http://localhost:5173/games/cmvtt6xjz00015jy4k74fwess/edit",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "390x844_05_builtin_rogue_scanner.png",
+        "httpStatus": 200
+      }
+    },
+    "06_student_terminal": {
+      "1920x1080": {
+        "route": "http://localhost:5173/terminal",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "1920x1080_06_student_terminal.png",
+        "httpStatus": 200
+      },
+      "1366x768": {
+        "route": "http://localhost:5173/terminal",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "1366x768_06_student_terminal.png",
+        "httpStatus": 200
+      },
+      "390x844": {
+        "route": "http://localhost:5173/terminal",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "390x844_06_student_terminal.png",
+        "httpStatus": 200
+      }
+    },
+    "07_stage_view": {
+      "1920x1080": {
+        "route": "http://localhost:5173/stage/UYFR9",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "1920x1080_07_stage_view.png",
+        "httpStatus": 200
+      },
+      "1366x768": {
+        "route": "http://localhost:5173/stage/UYFR9",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "1366x768_07_stage_view.png",
+        "httpStatus": 200
+      },
+      "390x844": {
+        "route": "http://localhost:5173/stage/UYFR9",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "390x844_07_stage_view.png",
+        "httpStatus": 200
+      }
+    },
+    "08_presenter_view": {
+      "1920x1080": {
+        "route": "http://localhost:5173/presenter/UYFR9",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "1920x1080_08_presenter_view.png",
+        "httpStatus": 200
+      },
+      "1366x768": {
+        "route": "http://localhost:5173/presenter/UYFR9",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "1366x768_08_presenter_view.png",
+        "httpStatus": 200
+      },
+      "390x844": {
+        "route": "http://localhost:5173/presenter/UYFR9",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "390x844_08_presenter_view.png",
+        "httpStatus": 200
+      }
+    },
+    "09_student_cockpit": {
+      "1920x1080": {
+        "route": "/play/UYFR9",
+        "status": "BLOCKED_MUTATING_ROUTE",
+        "reason": "Student gameplay cockpit (/play/:code) establishes real-time player socket connections that trigger sessionPlayer.upsert and disconnect update mutations. Navigations to this route are omitted during strict read-only audit to guarantee zero database mutations.",
+        "isBlocked": true
+      },
+      "1366x768": {
+        "route": "/play/UYFR9",
+        "status": "BLOCKED_MUTATING_ROUTE",
+        "reason": "Student gameplay cockpit (/play/:code) establishes real-time player socket connections that trigger sessionPlayer.upsert and disconnect update mutations. Navigations to this route are omitted during strict read-only audit to guarantee zero database mutations.",
+        "isBlocked": true
+      },
+      "390x844": {
+        "route": "/play/UYFR9",
+        "status": "BLOCKED_MUTATING_ROUTE",
+        "reason": "Student gameplay cockpit (/play/:code) establishes real-time player socket connections that trigger sessionPlayer.upsert and disconnect update mutations. Navigations to this route are omitted during strict read-only audit to guarantee zero database mutations.",
+        "isBlocked": true
+      }
+    },
+    "10_root_admin": {
+      "1920x1080": {
+        "route": "http://localhost:5173/admin",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "1920x1080_10_root_admin.png",
+        "httpStatus": 200
+      },
+      "1366x768": {
+        "route": "http://localhost:5173/admin",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "1366x768_10_root_admin.png",
+        "httpStatus": 200
+      },
+      "390x844": {
+        "route": "http://localhost:5173/admin",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "390x844_10_root_admin.png",
+        "httpStatus": 200
+      }
+    },
+    "11_club_dashboard": {
+      "1920x1080": {
+        "route": "http://localhost:5173/clubs/cmvtoq7h60004onvqwhsnmeau",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "1920x1080_11_club_dashboard.png",
+        "httpStatus": 200
+      },
+      "1366x768": {
+        "route": "http://localhost:5173/clubs/cmvtoq7h60004onvqwhsnmeau",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "1366x768_11_club_dashboard.png",
+        "httpStatus": 200
+      },
+      "390x844": {
+        "route": "http://localhost:5173/clubs/cmvtoq7h60004onvqwhsnmeau",
+        "status": "VERIFIED_RENDER",
+        "screenshot": "390x844_11_club_dashboard.png",
+        "httpStatus": 200
+      }
+    }
+  },
+  "authoringInspection": {
+    "QUIZ": {
+      "status": "BLOCKED_FIXTURE_UNAVAILABLE",
+      "reason": "No QUIZ game exists in terminal_test with designerId matching authenticated GM"
+    }
+  },
+  "stageInspection": {
+    "sessionCode": "UYFR9",
+    "stageAndPresenterStatus": "VERIFIED_SESSION_PRESENT",
+    "studentCockpitStatus": "BLOCKED_MUTATING_ROUTE",
+    "studentCockpitReason": "Player socket lifecycle triggers sessionPlayer.upsert/update mutations. Omitted in read-only audit."
+  },
+  "consoleErrors": [
+    {
+      "viewport": "1366x768",
+      "url": "http://localhost:5173/clubs/cmvtoq7h60004onvqwhsnmeau",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "1366x768",
+      "url": "http://localhost:5173/clubs/cmvtoq7h60004onvqwhsnmeau",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "1366x768",
+      "url": "http://localhost:5173/clubs/cmvtoq7h60004onvqwhsnmeau",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "1366x768",
+      "url": "http://localhost:5173/clubs/cmvtoq7h60004onvqwhsnmeau",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "390x844",
+      "url": "http://localhost:5173/clubs/cmvtoq7h60004onvqwhsnmeau",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "390x844",
+      "url": "http://localhost:5173/clubs/cmvtoq7h60004onvqwhsnmeau",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "390x844",
+      "url": "http://localhost:5173/clubs/cmvtoq7h60004onvqwhsnmeau",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "390x844",
+      "url": "http://localhost:5173/clubs/cmvtoq7h60004onvqwhsnmeau",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    }
+  ]
+}

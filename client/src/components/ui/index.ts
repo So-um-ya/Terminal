@@ -7,3 +7,13 @@ export * from './Brutalist';
 export * from './PixelArt';
 export * from './Stage';
 export * from './TerminalBackButton';
+export * from './EngineStatusBadge';
+export * from './TemplateBadge';
+export * from './SearchInput';
+export * from './FilterBar';
+export * from './EmptyState';
+export * from './ConfirmDialog';
+export * from './GameCard';
+export * from './GameListRow';
+export * from './GamePreviewModal';
+

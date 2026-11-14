@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { Trophy, Crown, ArrowUp, ArrowDown, Minus, Zap, Users, User, Shield } from 'lucide-react';
+import { Trophy, Crown, ArrowUp, ArrowDown, Users, User } from 'lucide-react';
 import { MOTION_TOKENS, REDUCED_MOTION_TRANSITION } from '../../styles/motion';
 
 export interface EsportsLeaderboardProps {
@@ -50,18 +50,14 @@ export function EsportsLeaderboard({
   challenges = [],
   isSpotlight = false,
 }: EsportsLeaderboardProps) {
-  const [tab, setTab] = useState<'TEAMS' | 'PLAYERS'>(teamsEnabled ? 'TEAMS' : 'PLAYERS');
-
-  useEffect(() => {
-    if (!teamsEnabled) {
-      setTab('PLAYERS');
-    }
-  }, [teamsEnabled]);
+  const [selectedTab, setSelectedTab] = useState<'TEAMS' | 'PLAYERS'>('TEAMS');
+  const tab = teamsEnabled ? selectedTab : 'PLAYERS';
+  const setTab = setSelectedTab;
   const shouldReduceMotion = useReducedMotion();
 
   // Track previous scores & ranks for real-time animations
   const prevScoresRef = useRef<Record<string, number>>({});
-  const prevRanksRef = useRef<Record<string, number>>({});
+  const [prevRanks, setPrevRanks] = useState<Record<string, number>>({});
   const [deltas, setDeltas] = useState<Record<string, ScoreDelta>>({});
   const [flashRows, setFlashRows] = useState<Record<string, boolean>>({});
 
@@ -148,8 +144,10 @@ export function EsportsLeaderboard({
 
     // 4. Update deltas and flash triggers without early returning (prevents stale refs)
     if (Object.keys(newDeltas).length > 0) {
-      setDeltas(prev => ({ ...prev, ...newDeltas }));
-      setFlashRows(prev => ({ ...prev, ...newFlashes }));
+      setTimeout(() => {
+        setDeltas(prev => ({ ...prev, ...newDeltas }));
+        setFlashRows(prev => ({ ...prev, ...newFlashes }));
+      }, 0);
 
       if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
       flashTimerRef.current = setTimeout(() => {
@@ -159,7 +157,9 @@ export function EsportsLeaderboard({
 
     // Always update previous scores and ranks
     prevScoresRef.current = { ...prevScoresRef.current, ...currentScores };
-    prevRanksRef.current = { ...prevRanksRef.current, ...currentRanks };
+    setTimeout(() => {
+      setPrevRanks(prev => ({ ...prev, ...currentRanks }));
+    }, 0);
   }, [teamLeaderboard, individualLeaderboard, teamsEnabled]);
 
   // Clean up timers on unmount
@@ -172,7 +172,7 @@ export function EsportsLeaderboard({
 
   // Compute rank movement for a given entity
   const getRankDelta = (id: string, currentRank: number) => {
-    const prevRank = prevRanksRef.current[id];
+    const prevRank = prevRanks[id];
     if (prevRank === undefined) return 0;
     return prevRank - currentRank; // Positive means moved UP (e.g. 3 -> 1 is +2)
   };
@@ -199,7 +199,7 @@ export function EsportsLeaderboard({
               </div>
               <div>
                 <div className="text-[10px] font-black uppercase tracking-[0.25em] text-[#fcee0a]">
-                  ⚡ LEADERSHIP CHANGE // NEW TOURNAMENT LEADER
+                  LEADERSHIP CHANGE // NEW TOURNAMENT LEADER
                 </div>
                 <div className="text-white text-lg font-black tracking-tight flex items-center gap-2">
                   <span>{newLeaderBanner.name}</span>
@@ -240,7 +240,7 @@ export function EsportsLeaderboard({
           <div className="flex items-center bg-[#0a0c10] border border-[#2d3848] p-0.5">
             <button
               onClick={() => setTab('TEAMS')}
-              className={`px-3 py-1 text-xs font-black uppercase transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`term-touch-target min-h-[36px] px-3.5 py-1 text-xs font-black uppercase transition-all term-focus-ring cursor-pointer flex items-center gap-1.5 ${
                 tab === 'TEAMS'
                   ? 'bg-[#00ffcc] text-black shadow-[2px_2px_0px_#000]'
                   : 'text-[#8b99aa] hover:text-white'

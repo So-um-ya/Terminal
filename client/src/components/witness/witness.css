@@ -1,0 +1,200 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   THE WITNESS — Visual Design System & Token Foundation (Phase 7.1)
+   Architecture: Primitives (--term-*) → Semantic Aliases (--witness-*) → Component Tokens
+   Aesthetic: Cyberpunk Linux Terminal + Neo-Brutalism + Forensic Telemetry
+══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* ── LAYER 2: SEMANTIC WITNESS ALIASES ───────────────────────────────── */
+  --witness-bg: var(--term-bg-base);
+  --witness-surface: var(--term-bg-surface);
+  --witness-surface-elevated: var(--term-bg-elevated);
+  --witness-surface-sunken: var(--term-bg-void);
+  --witness-surface-hover: var(--term-bg-highlight);
+  --witness-surface-active: var(--term-bg-active);
+
+  /* Borders & Dividers */
+  --witness-border-subtle: var(--term-border-faint);
+  --witness-border: var(--term-border-subtle);
+  --witness-border-strong: var(--term-border-muted);
+  --witness-border-crisp: var(--term-border-crisp);
+  --witness-border-accent: var(--term-cyan);
+  --witness-border-danger: var(--term-red);
+  --witness-border-warning: var(--term-yellow);
+  --witness-border-success: var(--term-green);
+
+  /* Typography Colors */
+  --witness-text: var(--term-text-primary);
+  --witness-text-bright: var(--term-text-bright);
+  --witness-text-muted: var(--term-text-secondary);
+  --witness-text-dim: var(--term-text-muted);
+  --witness-text-faint: var(--term-text-dim);
+
+  /* Neon Accents & Forensic Status */
+  --witness-cyan: var(--term-cyan);
+  --witness-cyan-dim: var(--term-cyan-dim);
+  --witness-cyan-glow: var(--term-cyan-glow);
+  --witness-cyan-glow-strong: var(--term-cyan-glow-strong);
+  --witness-yellow: var(--term-yellow);
+  --witness-yellow-glow: var(--term-yellow-glow);
+  --witness-red: var(--term-red);
+  --witness-red-glow: var(--term-red-glow);
+  --witness-green: var(--term-green);
+  --witness-green-glow: var(--term-green-glow);
+  --witness-blue: var(--term-blue);
+  --witness-magenta: var(--term-magenta);
+
+  /* Neo-Brutalist Hard Shadows */
+  --witness-shadow-sm: var(--term-shadow-sm);
+  --witness-shadow-md: var(--term-shadow-md);
+  --witness-shadow-lg: var(--term-shadow-lg);
+  --witness-shadow-cyan: 0 0 15px var(--term-cyan-glow), 2px 2px 0px #000;
+  --witness-shadow-danger: 0 0 15px var(--term-red-glow), 2px 2px 0px #000;
+
+  /* Focus Ring */
+  --witness-focus-ring: 0 0 0 2px var(--term-bg-base), 0 0 0 4px var(--term-cyan);
+
+  /* ── LAYER 3: COMPONENT TOKENS ───────────────────────────────────────── */
+  /* Shared HUD */
+  --witness-hud-bg: var(--witness-surface);
+  --witness-hud-border: var(--witness-border);
+  --witness-hud-badge-bg: rgba(0, 255, 204, 0.08);
+  --witness-hud-badge-border: var(--term-cyan);
+  --witness-hud-badge-text: var(--term-cyan);
+
+  /* Round 1: Time Fracture */
+  --witness-tf-card-bg: var(--witness-surface);
+  --witness-tf-card-border: var(--witness-border);
+  --witness-tf-card-hover-border: var(--witness-border-strong);
+  --witness-tf-card-anomaly-bg: rgba(255, 51, 102, 0.12);
+  --witness-tf-card-anomaly-border: var(--term-red);
+  --witness-tf-simul-bg: rgba(252, 238, 10, 0.12);
+  --witness-tf-simul-border: var(--term-yellow);
+  --witness-tf-simul-text: var(--term-yellow);
+  --witness-tf-ctrl-bg: var(--witness-surface-elevated);
+  --witness-tf-ctrl-border: var(--witness-border);
+  --witness-tf-ctrl-text: var(--witness-text-muted);
+
+  /* Round 2: Liar Protocol */
+  --witness-lp-card-bg: var(--witness-surface);
+  --witness-lp-card-border: var(--witness-border);
+  --witness-lp-perjury-bg: rgba(255, 51, 102, 0.14);
+  --witness-lp-perjury-border: var(--term-red);
+  --witness-lp-tag-true-bg: rgba(63, 185, 80, 0.12);
+  --witness-lp-tag-true-border: var(--term-green);
+  --witness-lp-tag-true-text: var(--term-green);
+  --witness-lp-tag-false-bg: rgba(255, 51, 102, 0.12);
+  --witness-lp-tag-false-border: var(--term-red);
+  --witness-lp-tag-false-text: var(--term-red);
+  --witness-lp-tag-unverified-bg: rgba(252, 238, 10, 0.12);
+  --witness-lp-tag-unverified-border: var(--term-yellow);
+  --witness-lp-tag-unverified-text: var(--term-yellow);
+  --witness-lp-fact-bg: var(--witness-surface-sunken);
+  --witness-lp-fact-border: var(--witness-border);
+  --witness-lp-fact-selected-bg: rgba(0, 255, 204, 0.10);
+  --witness-lp-fact-selected-border: var(--term-cyan);
+
+  /* Round 3: Black Box */
+  --witness-bb-panel-bg: var(--witness-surface);
+  --witness-bb-panel-border: var(--witness-border);
+  --witness-bb-permit-bg: rgba(63, 185, 80, 0.12);
+  --witness-bb-permit-border: var(--term-green);
+  --witness-bb-permit-text: var(--term-green);
+  --witness-bb-denied-bg: rgba(255, 51, 102, 0.12);
+  --witness-bb-denied-border: var(--term-red);
+  --witness-bb-denied-text: var(--term-red);
+  --witness-bb-token-active: var(--term-cyan);
+  --witness-bb-token-spent: var(--witness-surface-elevated);
+
+  /* Round 4: Chain Reaction */
+  --witness-cr-node-bg: var(--witness-surface);
+  --witness-cr-node-border: var(--witness-border);
+  --witness-cr-node-source-bg: rgba(0, 255, 204, 0.16);
+  --witness-cr-node-source-border: var(--term-cyan);
+  --witness-cr-node-connected-bg: rgba(56, 189, 248, 0.10);
+  --witness-cr-node-connected-border: var(--term-blue);
+  --witness-cr-edge-bg: var(--witness-surface-sunken);
+  --witness-cr-edge-border: var(--witness-border);
+
+  /* Round 5: Perfect Accusation */
+  --witness-pa-suspect-bg: var(--witness-surface);
+  --witness-pa-suspect-border: var(--witness-border);
+  --witness-pa-suspect-selected-bg: rgba(255, 51, 102, 0.16);
+  --witness-pa-suspect-selected-border: var(--term-red);
+  --witness-pa-pillar-bg: var(--witness-surface);
+  --witness-pa-pillar-border: var(--witness-border);
+  --witness-pa-pillar-active-border: var(--term-cyan);
+  --witness-pa-pillar-assigned-bg: rgba(63, 185, 80, 0.12);
+  --witness-pa-pillar-assigned-border: var(--term-green);
+  --witness-pa-card-bg: var(--witness-surface-sunken);
+  --witness-pa-card-border: var(--witness-border);
+  --witness-pa-card-assigned-bg: rgba(63, 185, 80, 0.10);
+  --witness-pa-card-assigned-border: var(--term-green);
+}
+
+/* ── Interactive & Focus Utility Classes ────────────────────────────────── */
+.witness-focusable {
+  outline: none;
+}
+
+.witness-focusable:focus-visible {
+  outline: none;
+  box-shadow: var(--witness-focus-ring);
+  border-color: var(--term-cyan) !important;
+}
+
+/* Minimum 44x44px touch target area compliance */
+.witness-touch-target {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Cybercore scanline indicator */
+.witness-scanline {
+  background: linear-gradient(
+    to bottom,
+    rgba(255,255,255,0),
+    rgba(255,255,255,0) 50%,
+    rgba(0, 0, 0, 0.3) 50%,
+    rgba(0, 0, 0, 0.3)
+  );
+  background-size: 100% 4px;
+}
+
+/* ── Semantic HUD & UI Helpers ─────────────────────────────────────────── */
+.witness-card-hud {
+  background-color: var(--witness-hud-bg);
+  border: 2px solid var(--witness-hud-border);
+  box-shadow: var(--witness-shadow-md);
+}
+
+.witness-card-timeline {
+  background-color: var(--witness-tf-card-bg);
+  border: 1px solid var(--witness-tf-card-border);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.witness-card-timeline:hover {
+  border-color: var(--witness-tf-card-hover-border);
+}
+
+.witness-card-timeline-anomaly {
+  background-color: var(--witness-tf-card-anomaly-bg);
+  border: 2px solid var(--witness-tf-card-anomaly-border);
+  box-shadow: var(--witness-shadow-danger);
+}
+
+/* ── Reduced Motion Accessibility ───────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

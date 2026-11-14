@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { connectSocket, getSocket } from '../lib/socket';
-import type { SafeChallenge, SessionStatePayload, LeaderboardEntry } from '../types';
+import type { SafeChallenge, SessionStatePayload } from '../types';
 import { 
   Trophy, 
   Clock, 
@@ -11,30 +11,21 @@ import {
   Send, 
   Users, 
   Crown, 
-  ChevronUp, 
-  ChevronDown, 
   ChevronLeft,
   ChevronRight,
-  Maximize2, 
-  Minimize2, 
   X, 
-  CheckCircle, 
   CheckCircle2,
-  XCircle,
-  Lock,
   Sparkles,
-  Radio,
   User,
   Activity,
-  Shield,
-  Zap,
-  BarChart2,
-  Target,
   Flame,
   ArrowRight,
-  Info
+  Info,
+  Volume2,
+  VolumeX
 } from 'lucide-react';
 import api from '../lib/api';
+import { tacticalAudio } from '../lib/tacticalAudio';
 
 // Optional exploratory challenge components
 import LogicHeistChallenge from '../components/LogicHeistChallenge';
@@ -44,16 +35,9 @@ import ScannerChallenge from '../components/ScannerChallenge';
 import MissionChallenge from '../components/MissionChallenge';
 import RouterChallenge from '../components/RouterChallenge';
 import ThresholdChallenge from '../components/ThresholdChallenge';
+import { DataHuntChallenge } from '../components/DataHuntChallenge';
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
-
-function formatSubmittedAnswer(ans: any): string {
-  if (ans === null || ans === undefined) return 'None';
-  if (Array.isArray(ans)) {
-    return ans.join(', ');
-  }
-  return String(ans);
-}
 
 function formatCorrectAnswer(ans: any, options?: string[]): string {
   if (ans === null || ans === undefined) return 'Revealed on server';
@@ -190,10 +174,10 @@ interface ChatMessage {
 export default function PlayPage() {
   const { sessionCode } = useParams<{ sessionCode: string }>();
   const navigate = useNavigate();
-  const code = (sessionCode || '').toUpperCase();
 
   // Session & Game State
   const [sessionData, setSessionData] = useState<SessionStatePayload | null>(null);
+  const code = (sessionCode || sessionData?.session?.roomCode || '').toUpperCase();
   const [currentChallenge, setCurrentChallenge] = useState<SafeChallenge | null>(null);
   const currentChallengeIdRef = useRef<string | null>(null);
   const [gameState, setGameState] = useState<string>('LOBBY'); // LOBBY | QUESTION_ACTIVE | QUESTION_LOCKED | RESULTS | FINAL
@@ -215,8 +199,8 @@ export default function PlayPage() {
   // Team Chat state
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
-  const [isChatExpanded, setIsChatExpanded] = useState(true);
-  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [isChatExpanded, _setIsChatExpanded] = useState(true);
+  const [_unreadChatCount, setUnreadChatCount] = useState(0);
   const [squadTab, setSquadTab] = useState<'CHAT' | 'INFO'>('CHAT');
   const [isMobileChatOpen, setIsMobileChatOpen] = useState(false);
 
@@ -230,10 +214,14 @@ export default function PlayPage() {
   const [chatError, setChatError] = useState<string | null>(null);
 
   const isReviewRevealed = Boolean(sessionData?.session?.isReviewRevealed);
+  const hasSetReviewTabRef = useRef(false);
 
   useEffect(() => {
     if (isReviewRevealed) {
-      setPostGameTab('REVIEW');
+      if (!hasSetReviewTabRef.current) {
+        hasSetReviewTabRef.current = true;
+        setTimeout(() => setPostGameTab('REVIEW'), 0);
+      }
       if (code) {
         api.get(`/sessions/${code}/review`)
           .then(res => {
@@ -248,9 +236,13 @@ export default function PlayPage() {
   }, [isReviewRevealed, code]);
 
   const chatScrollRef = useRef<HTMLDivElement>(null);
+  const isChatExpandedRef = useRef(isChatExpanded);
+  useEffect(() => {
+    isChatExpandedRef.current = isChatExpanded;
+  }, [isChatExpanded]);
   const socketRef = useRef<any>(null);
 
-  const localUser = (() => {
+  const [localUser] = useState(() => {
     try {
       const raw = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('terminal_user') : null)
         || (typeof localStorage !== 'undefined' ? localStorage.getItem('terminal_user') : null);
@@ -258,8 +250,8 @@ export default function PlayPage() {
     } catch {
       return null;
     }
-  })();
-  const localPlayer = (() => {
+  });
+  const [localPlayer] = useState(() => {
     try {
       const raw = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('terminal_player') : null)
         || (typeof localStorage !== 'undefined' ? localStorage.getItem('terminal_player') : null);
@@ -267,7 +259,7 @@ export default function PlayPage() {
     } catch {
       return localUser;
     }
-  })();
+  });
   const currentUsername = localPlayer?.username || localUser?.username || 'player';
 
   // ── Copy Room Code ──────────────────────────────────────────────
@@ -297,7 +289,7 @@ export default function PlayPage() {
 
     if (!endsAtStr) {
       if (currentChallenge?.timerSecs) {
-        setSecondsRemaining(currentChallenge.timerSecs);
+        setTimeout(() => setSecondsRemaining(currentChallenge.timerSecs!), 0);
       }
       return;
     }
@@ -385,6 +377,16 @@ export default function PlayPage() {
       let chal = data.currentChallenge ||
                  data.currentGame?.challenges?.find((c: any) => c.id === data.session?.currentChallengeId);
       
+      // If game is DATA_HUNT and chainProgress exists, resolve the player's active node
+      if (data.currentGame?.template === 'DATA_HUNT' && data.chainProgress && data.currentGame?.challenges) {
+        const entId = myTeam?.id || (myTeam as any)?.teamId || localPlayer?.id;
+        const targetNodeId = entId ? data.chainProgress[entId] : null;
+        if (targetNodeId && targetNodeId !== 'COMPLETED') {
+          const match = data.currentGame.challenges.find((c: any) => c.id === targetNodeId);
+          if (match) chal = match;
+        }
+      }
+
       // If questions are active but currentChallenge is null, pick from list
       if (!chal && data.currentGame?.challenges?.length && (status === 'QUESTION_ACTIVE' || status === 'ROUND_ACTIVE')) {
         chal = data.currentGame.challenges[data.session?.currentPosition || 0] || data.currentGame.challenges[0];
@@ -453,7 +455,7 @@ export default function PlayPage() {
           isSelf,
         }];
       });
-      if (!isChatExpanded) {
+      if (!isChatExpandedRef.current) {
         setUnreadChatCount(c => c + 1);
       }
     };
@@ -492,7 +494,7 @@ export default function PlayPage() {
       socket.off('team:chat_cleared', handleChatCleared);
       socket.off('team:error', handleTeamError);
     };
-  }, [code, currentUsername]);
+  }, [code, currentUsername, localPlayer, localUser, navigate]);
 
   // Join team room when team info loads
   const currentTeamId = myTeam?.id || (myTeam as any)?.teamId;
@@ -545,6 +547,10 @@ export default function PlayPage() {
   const handleSelectOption = (opt: string) => {
     if (submitted || isSubmitting) return;
 
+    try {
+      tacticalAudio.playClick();
+    } catch {}
+
     const isMultiChoice = currentChallenge?.type === 'MULTIPLE_CHOICE' || currentChallenge?.type === 'MULTI_CHOICE';
 
     if (isMultiChoice) {
@@ -563,6 +569,10 @@ export default function PlayPage() {
   const handleSubmitAnswer = async () => {
     if (submitted || isSubmitting || !selectedAnswer || !currentChallenge) return;
 
+    try {
+      tacticalAudio.playDockSnap();
+    } catch {}
+
     setIsSubmitting(true);
     setSubmissionError(null);
 
@@ -570,12 +580,18 @@ export default function PlayPage() {
       const response = await api.post('/sessions/active/submit', { answer: selectedAnswer });
       setSubmitted(true);
       setSubmissionResult(response.data);
+      if (response.data?.isCorrect || response.data?.correct) {
+        tacticalAudio.playSuccess();
+      }
     } catch (err: any) {
       // Fallback submit endpoint
       try {
         const response = await api.post(`/sessions/${code}/submit`, { answer: selectedAnswer });
         setSubmitted(true);
         setSubmissionResult(response.data);
+        if (response.data?.isCorrect || response.data?.correct) {
+          tacticalAudio.playSuccess();
+        }
       } catch (fallbackErr: any) {
         setSubmissionError(fallbackErr.response?.data?.error || err.response?.data?.error || 'Failed to submit answer.');
       }
@@ -619,7 +635,7 @@ export default function PlayPage() {
   ) : null;
   const answeredCount = currentTeamResponse?.respondedCount ?? (submitted ? 1 : 0);
   const teamTotalMembers = currentTeamResponse?.totalMembers ?? Math.max(1, totalMembersCount);
-  const teamProgressPercent = Math.min(100, Math.round((answeredCount / teamTotalMembers) * 100));
+  const _teamProgressPercent = Math.min(100, Math.round((answeredCount / teamTotalMembers) * 100));
 
   // Player Rank and Score
   const myEntry = finalLeaderboard.find((entry: any) => {
@@ -638,7 +654,7 @@ export default function PlayPage() {
 
   const gameCategory = (sessionData?.currentGame as any)?.category || (sessionData?.session?.snapshot as any)?.game?.category || 'CYBERCORE';
   const gameDifficulty = (sessionData?.currentGame as any)?.difficulty || (sessionData?.session?.snapshot as any)?.game?.difficulty || 'MEDIUM';
-  const diffLevel = gameDifficulty.toUpperCase() === 'HARD' ? 3 : gameDifficulty.toUpperCase() === 'EASY' ? 1 : 2;
+  const _diffLevel = gameDifficulty.toUpperCase() === 'HARD' ? 3 : gameDifficulty.toUpperCase() === 'EASY' ? 1 : 2;
 
   const liveScore = myScore ?? (
     ((sessionData as any)?.individualLeaderboard || sessionData?.leaderboard || []).find((e: any) =>
@@ -682,15 +698,28 @@ export default function PlayPage() {
 
   const avatarColors = ['#00e5ff', '#ff007f', '#00ffaa', '#eab308'];
 
+  // Resolve active game and template accurately across snapshot/direct payloads
+  const activeGame = sessionData?.currentGame || sessionData?.game || (sessionData?.session?.snapshot as any)?.game;
+  const activeTemplate = activeGame?.template || (
+    currentChallenge?.type === 'TELEMETRY_ANOMALY' ? 'ROGUE_SCANNER' :
+    currentChallenge?.type === 'NETWORK_ROUTING' ? 'SIGNAL_ROUTER' :
+    currentChallenge?.type === 'MISSION_PLAN' ? 'SILENT_MISSION' :
+    currentChallenge?.type === 'THRESHOLD_CALIBRATION' ? 'THE_THRESHOLD' :
+    currentChallenge?.type === 'DECISION' ? 'BUG_HUNT' :
+    (currentChallenge as any)?.type === 'DATA_HUNT' ? 'DATA_HUNT' :
+    undefined
+  );
+
   // Check if exploratory challenge
   const isExploratory = currentChallenge && (
-    sessionData?.currentGame?.template === 'LOGIC_HEIST' ||
-    sessionData?.currentGame?.template === 'BUG_HUNT' ||
-    sessionData?.currentGame?.template === 'THE_WITNESS' ||
-    sessionData?.currentGame?.template === 'ROGUE_SCANNER' ||
-    sessionData?.currentGame?.template === 'SILENT_MISSION' ||
-    sessionData?.currentGame?.template === 'SIGNAL_ROUTER' ||
-    sessionData?.currentGame?.template === 'THE_THRESHOLD'
+    activeTemplate === 'LOGIC_HEIST' ||
+    activeTemplate === 'BUG_HUNT' ||
+    activeTemplate === 'THE_WITNESS' ||
+    activeTemplate === 'ROGUE_SCANNER' ||
+    activeTemplate === 'SILENT_MISSION' ||
+    activeTemplate === 'SIGNAL_ROUTER' ||
+    activeTemplate === 'THE_THRESHOLD' ||
+    activeTemplate === 'DATA_HUNT'
   );
 
   return (
@@ -1013,33 +1042,50 @@ export default function PlayPage() {
                       {currentChallenge?.points || 100} POINTS
                     </span>
                     <span className="px-3 py-1 bg-[#23122e] border border-[#d946ef] text-[#d946ef] text-xs font-black tracking-widest uppercase rounded-sm shadow-[0_0_8px_rgba(217,70,239,0.2)]">
-                      {isMultiChoice ? 'MULTIPLE CHOICE' : 'SINGLE CHOICE'}
+                      {isExploratory ? `TACTICAL MISSION // ${String(activeTemplate || 'MISSION').replace(/_/g, ' ')}` : (isMultiChoice ? 'MULTIPLE CHOICE' : 'SINGLE CHOICE')}
                     </span>
                   </div>
 
                   {/* Exploratory Challenge Fallback or Standard Question */}
                   {isExploratory ? (
                     <div className="my-2">
-                      {sessionData?.currentGame?.template === 'LOGIC_HEIST' && (
+                      {activeTemplate === 'LOGIC_HEIST' && (
                         <LogicHeistChallenge challenge={currentChallenge} sessionCode={code} onSubmitted={() => setSubmitted(true)} />
                       )}
-                      {sessionData?.currentGame?.template === 'BUG_HUNT' && (
+                      {activeTemplate === 'BUG_HUNT' && (
                         <BugHuntChallenge challenge={currentChallenge} sessionCode={code} onSubmitted={() => setSubmitted(true)} />
                       )}
-                      {sessionData?.currentGame?.template === 'THE_WITNESS' && (
-                        <WitnessChallenge challenge={currentChallenge} sessionCode={code} onSubmitted={() => setSubmitted(true)} />
+                      {activeTemplate === 'THE_WITNESS' && (
+                        <WitnessChallenge
+                          challenge={currentChallenge}
+                          sessionCode={code}
+                          challengeStartTime={sessionData?.session?.challengeStartTime}
+                          onSubmitted={() => setSubmitted(true)}
+                        />
                       )}
-                      {sessionData?.currentGame?.template === 'ROGUE_SCANNER' && (
+                      {activeTemplate === 'ROGUE_SCANNER' && (
                         <ScannerChallenge challenge={currentChallenge} sessionCode={code} onSubmitted={() => setSubmitted(true)} />
                       )}
-                      {sessionData?.currentGame?.template === 'SILENT_MISSION' && (
+                      {activeTemplate === 'SILENT_MISSION' && (
                         <MissionChallenge challenge={currentChallenge} sessionCode={code} onSubmitted={() => setSubmitted(true)} />
                       )}
-                      {sessionData?.currentGame?.template === 'SIGNAL_ROUTER' && (
+                      {activeTemplate === 'SIGNAL_ROUTER' && (
                         <RouterChallenge challenge={currentChallenge} sessionCode={code} onSubmitted={() => setSubmitted(true)} />
                       )}
-                      {sessionData?.currentGame?.template === 'THE_THRESHOLD' && (
+                      {activeTemplate === 'THE_THRESHOLD' && (
                         <ThresholdChallenge challenge={currentChallenge} sessionCode={code} onSubmitted={() => setSubmitted(true)} />
+                      )}
+                      {activeTemplate === 'DATA_HUNT' && (
+                        <DataHuntChallenge
+                          challenge={currentChallenge}
+                          sessionCode={code!}
+                          gameConfig={(activeGame as any)?.config}
+                          allChallenges={activeGame?.challenges || []}
+                          chainProgress={sessionData?.chainProgress}
+                          sessionPlayerId={localPlayer?.id}
+                          sessionTeamId={myTeam?.id || (myTeam as any)?.teamId}
+                          onSubmitted={() => setSubmitted(true)}
+                        />
                       )}
                     </div>
                   ) : (
@@ -1092,37 +1138,58 @@ export default function PlayPage() {
                 </div>
 
                 {/* Bottom Action Area: Submit Button OR Locked Status */}
-                {!submitted ? (
-                  <button
-                    type="button"
-                    disabled={!selectedAnswer || isSubmitting}
-                    onClick={handleSubmitAnswer}
-                    className={`w-full py-4 px-6 font-black text-sm tracking-widest uppercase transition-all rounded-sm flex items-center justify-center gap-2 ${
-                      selectedAnswer && !isSubmitting
-                        ? 'bg-[#00f0ff] hover:bg-[#3bf5ff] text-black shadow-[0_0_24px_rgba(0,240,255,0.5)] cursor-pointer'
-                        : 'bg-[#152233] text-[#5e6b7c] border border-[#23354d] cursor-not-allowed'
-                    }`}
-                  >
-                    {isSubmitting ? 'SUBMITTING...' : 'SUBMIT ANSWER'}
-                    <ArrowRight size={16} className="stroke-[3]" />
-                  </button>
-                ) : (
-                  <div className="space-y-3">
-                    <div className="w-full py-4 px-6 bg-[rgba(0,240,255,0.08)] border-2 border-[#00f0ff] text-[#00f0ff] font-mono font-black text-sm tracking-widest uppercase rounded-sm flex items-center justify-center gap-2.5 shadow-[0_0_20px_rgba(0,240,255,0.25)]">
-                      <CheckCircle2 size={18} className="text-[#00ffaa]" />
-                      <span>Answer submitted. Locked // Waiting for host reveal</span>
-                    </div>
-                    {isTeamsMode && (
-                      <div className="bg-[#0b1320] border border-[#142338] px-4 py-2.5 rounded-sm flex items-center justify-between text-xs font-mono">
-                        <div className="flex items-center gap-2 text-[#c084fc]">
-                          <Users size={14} />
-                          <span className="font-bold uppercase">{teamName}</span>
-                        </div>
-                        <span className="text-zinc-300 font-bold">
-                          {answeredCount} / {teamTotalMembers} TEAMMATES ANSWERED
-                        </span>
+                {!isExploratory && (
+                  !submitted ? (
+                    <button
+                      type="button"
+                      disabled={!selectedAnswer || isSubmitting}
+                      onClick={handleSubmitAnswer}
+                      className={`w-full py-4 px-6 font-black text-sm tracking-widest uppercase transition-all rounded-sm flex items-center justify-center gap-2 ${
+                        selectedAnswer && !isSubmitting
+                          ? 'bg-[#00f0ff] hover:bg-[#3bf5ff] text-black shadow-[0_0_24px_rgba(0,240,255,0.5)] cursor-pointer'
+                          : 'bg-[#152233] text-[#5e6b7c] border border-[#23354d] cursor-not-allowed'
+                      }`}
+                    >
+                      {isSubmitting ? 'SUBMITTING...' : 'SUBMIT ANSWER'}
+                      <ArrowRight size={16} className="stroke-[3]" />
+                    </button>
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="w-full py-4 px-6 bg-[rgba(0,240,255,0.08)] border-2 border-[#00f0ff] text-[#00f0ff] font-mono font-black text-sm tracking-widest uppercase rounded-sm flex items-center justify-center gap-2.5 shadow-[0_0_20px_rgba(0,240,255,0.25)]">
+                        <CheckCircle2 size={18} className="text-[#00ffaa]" />
+                        <span>Answer submitted. Locked // Waiting for host reveal</span>
                       </div>
-                    )}
+                      {isTeamsMode && (
+                        <div className="bg-[#0b1320] border border-[#142338] px-4 py-2.5 rounded-sm flex items-center justify-between text-xs font-mono">
+                          <div className="flex items-center gap-2 text-[#c084fc]">
+                            <Users size={14} />
+                            <span className="font-bold uppercase">{teamName}</span>
+                          </div>
+                          <span className="text-zinc-300 font-bold">
+                            {answeredCount} / {teamTotalMembers} TEAMMATES ANSWERED
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )
+                )}
+
+                {/* Mobile Floating Action Tray for Fast Submissions */}
+                {!isExploratory && !submitted && (
+                  <div className="lg:hidden fixed bottom-0 left-0 right-0 p-3 bg-[#060c18]/95 border-t border-[#00f0ff]/40 backdrop-blur-md z-30 flex items-center gap-2 shadow-[0_-4px_20px_rgba(0,0,0,0.8)]">
+                    <button
+                      type="button"
+                      disabled={!selectedAnswer || isSubmitting}
+                      onClick={handleSubmitAnswer}
+                      className={`w-full py-3 px-4 font-black text-xs tracking-widest uppercase transition-all rounded-sm flex items-center justify-center gap-2 ${
+                        selectedAnswer && !isSubmitting
+                          ? 'bg-[#00f0ff] text-black shadow-[0_0_16px_rgba(0,240,255,0.6)] cursor-pointer'
+                          : 'bg-[#152233] text-[#5e6b7c] border border-[#23354d] cursor-not-allowed'
+                      }`}
+                    >
+                      {isSubmitting ? 'SUBMITTING...' : 'SUBMIT ANSWER'}
+                      <ArrowRight size={14} className="stroke-[3]" />
+                    </button>
                   </div>
                 )}
               </div>

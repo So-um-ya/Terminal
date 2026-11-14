@@ -1,21 +1,19 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import api from '../lib/api';
-import { 
-  Zap, 
-  Activity, 
-  ShieldAlert, 
-  CheckCircle2, 
-  AlertTriangle, 
-  RotateCcw, 
-  HelpCircle, 
-  Radio, 
-  Trash2, 
-  Layers, 
+import {
+  Zap,
+  Activity,
+  ShieldAlert,
+  CheckCircle2,
+  AlertTriangle,
+  RotateCcw,
+  HelpCircle,
+  Radio,
+  Trash2,
+  Layers,
   Sparkles,
   Info,
-  CornerDownRight,
   Wifi,
-  Terminal,
   Crosshair
 } from 'lucide-react';
 
@@ -97,10 +95,10 @@ export const RouterChallenge: React.FC<Props> = ({ challenge, sessionCode, onSub
 
   // Probe & Transmit State
   const [probesRemaining, setProbesRemaining] = useState<number>(Number(config.probeTokens || 3));
-  const [probesUsed, setProbesUsed] = useState<number>(0);
+  const [_probesUsed, setProbesUsed] = useState<number>(0);
   const [isProbing, setIsProbing] = useState<boolean>(false);
   const [isTransmitting, setIsTransmitting] = useState<boolean>(false);
-  const [lastSimulation, setLastSimulation] = useState<any>(null);
+  const [_lastSimulation, setLastSimulation] = useState<any>(null);
   const [probeTelemetry, setProbeTelemetry] = useState<any>(null);
 
   // Modals & Popups
@@ -116,10 +114,11 @@ export const RouterChallenge: React.FC<Props> = ({ challenge, sessionCode, onSub
   const [animatingPulse, setAnimatingPulse] = useState<boolean>(false);
 
   // Fetch initial/reconnection state from server
-  const fetchRouterState = useCallback(async () => {
-    try {
-      const res = await api.get(`/sessions/${sessionCode}/router-state?challengeId=${challenge.id}`);
-      if (res.data) {
+  useEffect(() => {
+    let isMounted = true;
+    api.get(`/sessions/${sessionCode}/router-state?challengeId=${challenge.id}`)
+      .then(res => {
+        if (!isMounted || !res.data) return;
         if (res.data.probesRemaining !== undefined) {
           setProbesRemaining(res.data.probesRemaining);
         }
@@ -138,15 +137,13 @@ export const RouterChallenge: React.FC<Props> = ({ challenge, sessionCode, onSub
           setScoreBreakdown(res.data.lastSimulation?.scoreBreakdown || null);
           setShowBriefingModal(false);
         }
-      }
-    } catch {
-      // Offline fallback
-    }
-  }, [sessionCode, challenge.id]);
+      })
+      .catch(() => {});
 
-  useEffect(() => {
-    fetchRouterState();
-  }, [fetchRouterState]);
+    return () => {
+      isMounted = false;
+    };
+  }, [sessionCode, challenge.id]);
 
   // Available next hops from current last node in route
   const currentHeadNodeId = selectedRoute[selectedRoute.length - 1] || sourceId;
@@ -169,7 +166,7 @@ export const RouterChallenge: React.FC<Props> = ({ challenge, sessionCode, onSub
   // Helper: check if a link is in current selected route
   const isLinkInRoute = useCallback((u: string, v: string) => {
     for (let i = 0; i < selectedRoute.length - 1; i++) {
-      if ((selectedRoute[i] === u && selectedRoute[i + 1] === v) || 
+      if ((selectedRoute[i] === u && selectedRoute[i + 1] === v) ||
           (selectedRoute[i] === v && selectedRoute[i + 1] === u)) {
         return true;
       }
@@ -425,11 +422,11 @@ export const RouterChallenge: React.FC<Props> = ({ challenge, sessionCode, onSub
               <div className="text-[9px] text-[var(--text-muted)] uppercase tracking-widest font-bold">CANARY PROBES</div>
               <div className="flex items-center gap-1.5 justify-end mt-1">
                 {[...Array(3)].map((_, i) => (
-                  <span 
-                    key={i} 
+                  <span
+                    key={i}
                     className={`w-3.5 h-3.5 border flex items-center justify-center text-[8px] font-black transition-all ${
-                      i < probesRemaining 
-                        ? 'bg-[#fcee0a] text-black border-amber-300 shadow-[0_0_8px_rgba(252,238,10,0.5)]' 
+                      i < probesRemaining
+                        ? 'bg-[#fcee0a] text-black border-amber-300 shadow-[0_0_8px_rgba(252,238,10,0.5)]'
                         : 'bg-black/90 text-slate-700 border-slate-800'
                     }`}
                     title={i < probesRemaining ? `Available Diagnostic Probe (${i + 1})` : 'Depleted Diagnostic Probe'}
@@ -441,7 +438,7 @@ export const RouterChallenge: React.FC<Props> = ({ challenge, sessionCode, onSub
             </div>
 
             {/* Field Manual Help Trigger */}
-            <button 
+            <button
               onClick={() => setShowBriefingModal(true)}
               className="p-2 border-2 border-[var(--border-subtle)] hover:border-[#00ffcc] bg-black/60 hover:bg-[#00ffcc]/10 text-[var(--text-muted)] hover:text-[#00ffcc] transition shadow-sm"
               title="Open Tactical Field Manual"
@@ -455,11 +452,11 @@ export const RouterChallenge: React.FC<Props> = ({ challenge, sessionCode, onSub
 
       {/* ─── DUAL PANEL GRID ────────────────────────────────────── */}
       <div className="grid grid-cols-12 gap-4 items-start">
-        
+
         {/* ─── LEFT: HERO NETWORK TOPOLOGY (8 COLS DESKTOP) ─────── */}
         <div className="col-span-12 lg:col-span-8 flex flex-col gap-2">
           <div className="bg-[#080b11] border-2 border-[var(--border-subtle)] p-3 sm:p-4 shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] relative overflow-hidden flex flex-col">
-            
+
             {/* Canvas Header Bar */}
             <div className="flex items-center justify-between pb-2 mb-3 border-b border-[var(--border-subtle)]/70 text-xs">
               <div className="flex items-center gap-2">
@@ -489,16 +486,16 @@ export const RouterChallenge: React.FC<Props> = ({ challenge, sessionCode, onSub
 
             {/* SVG Interactive Canvas */}
             <div className="relative w-full h-[460px] sm:h-[530px] bg-[#05070a] border-2 border-[#1f242e] overflow-hidden select-none">
-              
+
               {/* Corner CAD crosshairs */}
               <span className="absolute top-1 left-1 text-[10px] text-slate-600 font-mono select-none pointer-events-none">+</span>
               <span className="absolute top-1 right-1 text-[10px] text-slate-600 font-mono select-none pointer-events-none">+</span>
               <span className="absolute bottom-1 left-1 text-[10px] text-slate-600 font-mono select-none pointer-events-none">+</span>
               <span className="absolute bottom-1 right-1 text-[10px] text-slate-600 font-mono select-none pointer-events-none">+</span>
 
-              <svg 
-                className="w-full h-full absolute inset-0" 
-                viewBox="0 0 1000 600" 
+              <svg
+                className="w-full h-full absolute inset-0"
+                viewBox="0 0 1000 600"
                 preserveAspectRatio="none"
               >
                 <defs>
@@ -583,9 +580,9 @@ export const RouterChallenge: React.FC<Props> = ({ challenge, sessionCode, onSub
                   }
 
                   return (
-                    <g 
-                      key={link.id} 
-                      onMouseEnter={() => setHoveredLink(link)} 
+                    <g
+                      key={link.id}
+                      onMouseEnter={() => setHoveredLink(link)}
                       onMouseLeave={() => setHoveredLink(null)}
                       className="cursor-pointer group"
                     >
@@ -625,7 +622,7 @@ export const RouterChallenge: React.FC<Props> = ({ challenge, sessionCode, onSub
                       )}
 
                       {/* Link Bandwidth Badge (Neo-Brutalist rectangular chip) */}
-                      <g 
+                      <g
                         transform={`translate(${midX}, ${midY})`}
                         onClick={() => handleLinkClick(link)}
                       >
@@ -636,17 +633,17 @@ export const RouterChallenge: React.FC<Props> = ({ challenge, sessionCode, onSub
                           height={24}
                           rx={0}
                           fill={
-                            inRoute 
-                              ? (isOverloaded ? "#380010" : "#002a24") 
-                              : isInsufficientHeadroom 
-                              ? "#24000b" 
+                            inRoute
+                              ? (isOverloaded ? "#380010" : "#002a24")
+                              : isInsufficientHeadroom
+                              ? "#24000b"
                               : "#0c0f16"
                           }
                           stroke={
-                            inRoute 
-                              ? strokeColor 
-                              : isInsufficientHeadroom 
-                              ? "rgba(255, 0, 85, 0.6)" 
+                            inRoute
+                              ? strokeColor
+                              : isInsufficientHeadroom
+                              ? "rgba(255, 0, 85, 0.6)"
                               : "rgba(255, 255, 255, 0.25)"
                           }
                           strokeWidth={inRoute || isInsufficientHeadroom ? "1.5" : "1"}
@@ -656,10 +653,10 @@ export const RouterChallenge: React.FC<Props> = ({ challenge, sessionCode, onSub
                           x={0}
                           y={4}
                           fill={
-                            inRoute 
-                              ? (isOverloaded ? "#ff7b72" : "#00ffcc") 
-                              : isInsufficientHeadroom 
-                              ? "#ff7b72" 
+                            inRoute
+                              ? (isOverloaded ? "#ff7b72" : "#00ffcc")
+                              : isInsufficientHeadroom
+                              ? "#ff7b72"
                               : "#cbd5e1"
                           }
                           fontSize="9.5"
@@ -704,33 +701,27 @@ export const RouterChallenge: React.FC<Props> = ({ challenge, sessionCode, onSub
                 let nodeBorder = 'border-2 border-[var(--border-subtle)]';
                 let nodeBg = 'bg-[#0f131a]';
                 let nodeText = 'text-slate-300';
-                let badgeAccent = 'bg-slate-800 text-slate-300';
 
                 if (isSource) {
                   nodeBorder = 'border-2 border-[#00ffcc] shadow-[0_0_15px_rgba(0,255,204,0.4)]';
                   nodeBg = 'bg-[#00ffcc]/15';
                   nodeText = 'text-[#00ffcc]';
-                  badgeAccent = 'bg-[#00ffcc] text-black';
                 } else if (isTarget) {
                   nodeBorder = 'border-2 border-[#3fb950] shadow-[0_0_15px_rgba(63,185,80,0.4)]';
                   nodeBg = 'bg-[#3fb950]/15';
                   nodeText = 'text-[#3fb950]';
-                  badgeAccent = 'bg-[#3fb950] text-black';
                 } else if (isHead) {
                   nodeBorder = 'border-2 border-[#fcee0a] shadow-[0_0_12px_rgba(252,238,10,0.5)]';
                   nodeBg = 'bg-[#fcee0a]/20';
                   nodeText = 'text-[#fcee0a]';
-                  badgeAccent = 'bg-[#fcee0a] text-black';
                 } else if (inRoute) {
                   nodeBorder = 'border-2 border-[#00ffcc] shadow-[0_0_10px_rgba(0,255,204,0.25)]';
                   nodeBg = 'bg-[#00ffcc]/10';
                   nodeText = 'text-white';
-                  badgeAccent = 'bg-[#00ffcc]/30 text-[#00ffcc]';
                 } else if (isAvailableHop) {
                   nodeBorder = 'border-2 border-dashed border-[#fcee0a] shadow-[0_0_10px_rgba(252,238,10,0.3)] animate-pulse';
                   nodeBg = 'bg-[#fcee0a]/10';
                   nodeText = 'text-[#fcee0a]';
-                  badgeAccent = 'bg-[#fcee0a] text-black';
                 }
 
                 return (
@@ -826,7 +817,7 @@ export const RouterChallenge: React.FC<Props> = ({ challenge, sessionCode, onSub
 
         {/* ─── RIGHT: TACTICAL ROUTE CORRIDOR & TELEMETRY (4 COLS) ── */}
         <div className="col-span-12 lg:col-span-4 flex flex-col gap-3">
-          
+
           {/* Waypoint Route Corridor Panel */}
           <div className="bg-[#0b0e14] border-2 border-[var(--border-subtle)] p-3 sm:p-4 shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] flex flex-col">
             <div className="flex items-center justify-between pb-2 border-b border-[var(--border-subtle)] mb-3">
@@ -851,8 +842,8 @@ export const RouterChallenge: React.FC<Props> = ({ challenge, sessionCode, onSub
                 const isEnd = nodeId === targetId;
 
                 return (
-                  <div 
-                    key={idx} 
+                  <div
+                    key={idx}
                     onClick={() => {
                       if (!isLast && !isDelivered) {
                         handleNodeClick(nodeId);
@@ -907,8 +898,8 @@ export const RouterChallenge: React.FC<Props> = ({ challenge, sessionCode, onSub
             {/* Bottleneck Telemetry Box */}
             {routePreflight.bottleneckLink && (
               <div className={`p-2.5 border-2 text-xs mb-3 font-mono ${
-                routePreflight.hasOverload 
-                  ? 'bg-red-950/40 border-red-600 text-red-200 shadow-[0_0_12px_rgba(255,0,85,0.2)]' 
+                routePreflight.hasOverload
+                  ? 'bg-red-950/40 border-red-600 text-red-200 shadow-[0_0_12px_rgba(255,0,85,0.2)]'
                   : 'bg-[#00ffcc]/5 border-[#00ffcc]/60 text-[#00ffcc]'
               }`}>
                 <div className="flex items-center justify-between font-black text-[11px] mb-1">
@@ -1109,7 +1100,7 @@ export const RouterChallenge: React.FC<Props> = ({ challenge, sessionCode, onSub
                   FIELD MANUAL // 30-SECOND BRIEFING
                 </span>
               </div>
-              <button 
+              <button
                 onClick={() => setShowBriefingModal(false)}
                 className="text-[var(--text-muted)] hover:text-white text-xs font-bold px-2 py-0.5 border border-slate-700 hover:border-slate-500"
               >

@@ -1,7 +1,7 @@
 import type { CommandDefinition } from '../../core/types';
 import { commandRegistry } from '../../core/registry';
 import React from 'react';
-import { TerminalSection, TerminalText, TerminalError, TerminalSuccess } from '../../components/outputs';
+import { TerminalSection, TerminalText, TerminalError } from '../../components/outputs';
 
 export const battleCommand: CommandDefinition = {
   name: 'battle',
@@ -49,9 +49,9 @@ export const battleCommand: CommandDefinition = {
 
     return React.createElement('div', { className: 'font-mono text-xs my-1' },
       React.createElement(TerminalSection, { title: `LAUNCHING ARENA // ${cleanCode}` }),
-      React.createElement(TerminalText, { className: 'text-cyan-300 font-bold ml-2', children: `Connecting to battle arena: ${cleanCode}...` }),
-      React.createElement(TerminalText, { className: 'text-emerald-400 ml-2', children: '> Joining lobby — awaiting Game Master...' }),
-      React.createElement(TerminalText, { className: 'text-zinc-500 text-[11px] ml-2', children: 'Redirecting to arena lobby...' })
+      React.createElement(TerminalText, { className: 'text-cyan-300 font-bold ml-2' }, `Connecting to battle arena: ${cleanCode}...`),
+      React.createElement(TerminalText, { className: 'text-emerald-400 ml-2' }, '> Joining lobby — awaiting Game Master...'),
+      React.createElement(TerminalText, { className: 'text-zinc-500 text-[11px] ml-2' }, 'Redirecting to arena lobby...')
     );
   }
 };

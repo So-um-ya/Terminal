@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import api from '../lib/api';
 import { 
   Zap, 
@@ -6,17 +6,12 @@ import {
   CheckCircle2, 
   XCircle, 
   AlertTriangle, 
-  RotateCcw, 
   Play, 
   HelpCircle, 
   Cpu, 
   Lock, 
-  Unlock, 
   Layers, 
   Terminal as TerminalIcon, 
-  ArrowRight, 
-  ChevronRight, 
-  ChevronLeft, 
   ChevronUp,
   ChevronDown,
   Plus, 
@@ -186,7 +181,7 @@ export const MissionChallenge: React.FC<Props> = ({ challenge, sessionCode, onSu
 
   // Planning State
   const [actionPlan, setActionPlan] = useState<PlanStep[]>([]);
-  const [selectedActionId, setSelectedActionId] = useState<string | null>(null);
+  const [selectedActionId, _setSelectedActionId] = useState<string | null>(null);
   const [spliceSlotIndex, setSpliceSlotIndex] = useState<number | null>(null);
   const [lastEngagedAction, setLastEngagedAction] = useState<string | null>(null);
 
@@ -210,16 +205,17 @@ export const MissionChallenge: React.FC<Props> = ({ challenge, sessionCode, onSu
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
 
   // Mobile drawer collapse states
-  const [mobileShowSensors, setMobileShowSensors] = useState<boolean>(false);
+  const [_mobileShowSensors, _setMobileShowSensors] = useState<boolean>(false);
   const [mobileShowArsenal, setMobileShowArsenal] = useState<boolean>(true);
-  const [mobileShowTrace, setMobileShowTrace] = useState<boolean>(false);
+  const [_mobileShowTrace, _setMobileShowTrace] = useState<boolean>(false);
 
   // Fetch state on mount
-  const fetchState = useCallback(async () => {
-    try {
-      const code = sessionCode || 'ACTIVE';
-      const res = await api.get(`/sessions/${code}/mission-state?challengeId=${challenge.id}`);
-      if (res.data) {
+  useEffect(() => {
+    let isMounted = true;
+    const code = sessionCode || 'ACTIVE';
+    api.get(`/sessions/${code}/mission-state?challengeId=${challenge.id}`)
+      .then(res => {
+        if (!isMounted || !res.data) return;
         if (Array.isArray(res.data.actionPlan) && res.data.actionPlan.length > 0) {
           setActionPlan(res.data.actionPlan);
         }
@@ -246,20 +242,20 @@ export const MissionChallenge: React.FC<Props> = ({ challenge, sessionCode, onSu
         if (res.data.attempts) {
           setAttemptsCount(res.data.attempts);
         }
-      }
-    } catch {
-      // Offline fallback
-    }
+      })
+      .catch(() => {});
+
+    return () => {
+      isMounted = false;
+    };
   }, [sessionCode, challenge.id]);
 
-  useEffect(() => {
-    fetchState();
-  }, [fetchState]);
-
   // First-time onboarding trigger
+  const hasCheckedBriefingRef = React.useRef(false);
   useEffect(() => {
-    if (attemptsCount === 0 && actionPlan.length === 0 && !isCompleted) {
-      setShowBriefingModal(true);
+    if (!hasCheckedBriefingRef.current && attemptsCount === 0 && actionPlan.length === 0 && !isCompleted) {
+      hasCheckedBriefingRef.current = true;
+      setTimeout(() => setShowBriefingModal(true), 0);
     }
   }, [attemptsCount, actionPlan.length, isCompleted]);
 
@@ -316,23 +312,24 @@ export const MissionChallenge: React.FC<Props> = ({ challenge, sessionCode, onSu
   }, [actions, selectedCategory]);
 
   // Add action to the plan
-  const handleAddAction = (actionId: string, insertIndex?: number) => {
+  const handleAddAction = useCallback((actionId: string, insertIndex?: number) => {
     if (isCompleted || isExecuting) return;
     tacticalAudio.playDockSnap();
     const act = actions.find(a => a.id === actionId);
     setLastEngagedAction(act?.label || (act as any)?.name || actionId);
 
-    const newPlan = [...actionPlan];
-    if (insertIndex !== undefined && insertIndex >= 0 && insertIndex <= newPlan.length) {
-      newPlan.splice(insertIndex, 0, { slot: insertIndex, actionId });
-      const reindexed = newPlan.map((s, idx) => ({ ...s, slot: idx }));
-      setActionPlan(reindexed);
-      setSpliceSlotIndex(null);
-    } else {
-      newPlan.push({ slot: newPlan.length, actionId });
-      setActionPlan(newPlan);
-    }
-  };
+    setActionPlan(prevPlan => {
+      const newPlan = [...prevPlan];
+      if (insertIndex !== undefined && insertIndex >= 0 && insertIndex <= newPlan.length) {
+        newPlan.splice(insertIndex, 0, { slot: insertIndex, actionId });
+        return newPlan.map((s, idx) => ({ ...s, slot: idx }));
+      } else {
+        newPlan.push({ slot: newPlan.length, actionId });
+        return newPlan;
+      }
+    });
+    setSpliceSlotIndex(null);
+  }, [isCompleted, isExecuting, actions]);
 
   // Remove action
   const handleRemoveStep = (index: number) => {
@@ -494,7 +491,7 @@ export const MissionChallenge: React.FC<Props> = ({ challenge, sessionCode, onSu
       onClick: () => handleAddAction(act.id, spliceSlotIndex ?? undefined),
       isActive: selectedActionId === act.id,
     }));
-  }, [actions, selectedActionId, spliceSlotIndex]);
+  }, [actions, selectedActionId, spliceSlotIndex, handleAddAction]);
 
   const failedStep = executionTrace.find(t => t.status === 'FAILED');
   const isBatteryOverdrawn = plannedBatteryCost > batteryRemaining;

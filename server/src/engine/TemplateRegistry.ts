@@ -1,22 +1,54 @@
 import { GameTemplateContract } from './types';
 
+export const PLAYABLE_TEMPLATES: ReadonlySet<string> = new Set([
+  'QUIZ',
+  'RAPID_FIRE',
+  'THE_WITNESS',
+  'LOGIC_HEIST',
+  'ROGUE_SCANNER',
+  'SILENT_MISSION',
+  'SIGNAL_ROUTER',
+  'THE_THRESHOLD',
+  'BUG_HUNT',
+  'DATA_HUNT',
+]);
+
+export function isTemplatePlayable(templateId: string): boolean {
+  return PLAYABLE_TEMPLATES.has(templateId);
+}
+
 export class TemplateRegistry {
   private templates: Map<string, GameTemplateContract> = new Map();
 
   register(template: GameTemplateContract) {
-    this.templates.set(template.id, template);
+    const enriched: GameTemplateContract = {
+      ...template,
+      isPlayable: isTemplatePlayable(template.id),
+      isComingSoon: !isTemplatePlayable(template.id),
+    };
+    this.templates.set(template.id, enriched);
   }
 
   getTemplate(id: string): GameTemplateContract | undefined {
-    return this.templates.get(id);
+    const template = this.templates.get(id);
+    if (!template) return undefined;
+    return {
+      ...template,
+      isPlayable: isTemplatePlayable(template.id),
+      isComingSoon: !isTemplatePlayable(template.id),
+    };
   }
 
   getAllTemplates(): GameTemplateContract[] {
-    return Array.from(this.templates.values());
+    return Array.from(this.templates.values()).map(template => ({
+      ...template,
+      isPlayable: isTemplatePlayable(template.id),
+      isComingSoon: !isTemplatePlayable(template.id),
+    }));
   }
 
   getPlayableTemplates(): GameTemplateContract[] {
-    return this.getAllTemplates().filter(t => t.status === 'AVAILABLE');
+    return this.getAllTemplates().filter(t => isTemplatePlayable(t.id));
   }
 }
 
@@ -152,7 +184,7 @@ registry.register({
   description: 'Each correct answer unlocks the next challenge.',
   category: 'Puzzle',
   version: '0.1.0',
-  status: 'AVAILABLE',
+  status: 'PLANNED',
   capabilities: {
     timer: true,
     teams: 'OPTIONAL',
@@ -365,7 +397,7 @@ registry.register({
   description: 'Orchestrate agents, tasks, tools, and verifiers using the magnetic dock.',
   category: 'AI',
   version: '1.0.0',
-  status: 'AVAILABLE',
+  status: 'PLANNED',
   capabilities: {
     timer: true,
     teams: 'OPTIONAL',
@@ -434,7 +466,7 @@ registry.register({
   description: 'Craft the best prompt to achieve the required output.',
   category: 'AI',
   version: '0.1.0',
-  status: 'EXPERIMENTAL',
+  status: 'PLANNED',
   capabilities: {
     timer: true,
     teams: 'OPTIONAL',

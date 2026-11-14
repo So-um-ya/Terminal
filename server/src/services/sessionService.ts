@@ -173,8 +173,18 @@ export interface SessionStatePayload {
       tracesUnlockedCount: number;
       clearedFalsePositivesCount: number;
       hypothesis?: string;
+      hasHypothesis?: boolean;
       isSolved: boolean;
       score: number;
+    }>;
+    squadProgress?: Array<{
+      teamId: string;
+      teamName: string;
+      score: number;
+      isSolved: boolean;
+      probesCount: number;
+      clearedFalsePositivesCount: number;
+      tokensRemaining: number;
     }>;
   };
   missionProgress?: {
@@ -272,6 +282,127 @@ export function deriveStageModeFromStatus(status: string | null | undefined, cur
   return stageModeByStatus[status || ''] || currentStageMode || 'LOBBY';
 }
 
+
+/**
+ * Strips answer-revealing secrets, solution keys, and locked clue text from challenge configuration
+ * before serializing to client players, while preserving authoritative configs on the server.
+ */
+export function safeChallenge(ch: any): any {
+  if (!ch || !ch.config) return ch;
+  // Strip answer-revealing fields and explanation from config before sending to clients
+  const {
+    answer,
+    correct,
+    correctSequence,
+    optimalPath,
+    correctRoute,
+    bug,
+    solution,
+    solutionPatch,
+    secret,
+    culpritId,
+    secretCulpritId,
+    anomalousEventIds,
+    anomalousEventId,
+    anomalyMechanism,
+    explanation,
+    onSuccess,
+    // THE_WITNESS server-only secrets and answer keys:
+    serverPrivate,
+    probeGatewayRules,
+    validSequences,
+    canonicalOrder,
+    contradictoryCardId,
+    correctContradictionOption,
+    contradictionReasonKey,
+    statementAnswerKey,
+    perjuredStatementId,
+    perjuryContradictingFactId,
+    correctHypothesisId,
+    correctOperativeId,
+    requiredEdges,
+    distractorNodeIds,
+    correctCulpritId,
+    pillarAnswerKey,
+    regressionTests,
+    ...safeConfig
+  } = ch.config;
+
+  if (Array.isArray(safeConfig.rules)) {
+    safeConfig.rules = safeConfig.rules.map((r: any) => {
+      const { hasBug, ...safeRule } = r;
+      return safeRule;
+    });
+  }
+  if (Array.isArray(safeConfig.events)) {
+    safeConfig.events = safeConfig.events.map((evt: any) => {
+      const { traceDetails, isRogue, ...safeEvt } = evt;
+      return safeEvt;
+    });
+  }
+  // THE_WITNESS: Strip locked clue text so clients only see metadata (index, unlockTimeSecs, penalty)
+  if (Array.isArray(safeConfig.clueLadder)) {
+    safeConfig.clueLadder = safeConfig.clueLadder.map((clue: any) => {
+      const { text, clueText, ...safeClue } = clue;
+      return safeClue;
+    });
+  }
+  // THE_WITNESS: Strip statement truth classifications and corroborating fact links
+  if (Array.isArray(safeConfig.statementTable)) {
+    safeConfig.statementTable = safeConfig.statementTable.map((st: any) => {
+      const { classification, isLie, corroboratingFactId, corroboratingFactIds, contradictingFactIds, ...safeSt } = st;
+      return safeSt;
+    });
+  }
+  if (Array.isArray(safeConfig.statements)) {
+    safeConfig.statements = safeConfig.statements.map((st: any) => {
+      const { classification, isLie, corroboratingFactId, corroboratingFactIds, contradictingFactIds, ...safeSt } = st;
+      return safeSt;
+    });
+  }
+  // THE_WITNESS: Strip distractor / solution flags from evidence cards and pillars
+  if (Array.isArray(safeConfig.evidenceCards)) {
+    safeConfig.evidenceCards = safeConfig.evidenceCards.map((card: any) => {
+      const { isCorrect, isDistractor, targetSlot, validSlot, ...safeCard } = card;
+      return safeCard;
+    });
+  }
+  if (safeConfig.evidencePillars && Array.isArray(safeConfig.evidencePillars.cards)) {
+    safeConfig.evidencePillars = {
+      ...safeConfig.evidencePillars,
+      cards: safeConfig.evidencePillars.cards.map((card: any) => {
+        const { isCorrect, isDistractor, targetSlot, validSlot, ...safeCard } = card;
+        return safeCard;
+      }),
+    };
+  }
+  // THE_WITNESS: Strip distractor flags from causal graph nodes
+  if (Array.isArray(safeConfig.nodes)) {
+    safeConfig.nodes = safeConfig.nodes.map((n: any) => {
+      const { isDistractor, isDecoy, ...safeNode } = n;
+      return safeNode;
+    });
+  }
+  // THE_WITNESS: Strip isCorrect from contradiction options and hypotheses
+  if (Array.isArray(safeConfig.contradictionOptions)) {
+    safeConfig.contradictionOptions = safeConfig.contradictionOptions.map((opt: any) => {
+      const { isCorrect, ...safeOpt } = opt;
+      return safeOpt;
+    });
+  }
+  if (Array.isArray(safeConfig.hypotheses)) {
+    safeConfig.hypotheses = safeConfig.hypotheses.map((h: any) => {
+      const { isCorrect, ...safeH } = h;
+      return safeH;
+    });
+  }
+
+  const safeCh = { ...ch, options: safeConfig.options ?? ch.options, config: safeConfig };
+  delete (safeCh as any).explanation;
+  delete (safeCh as any).onSuccess;
+  return safeCh;
+}
+
 export async function getSessionState(roomCode: string): Promise<SessionStatePayload | null> {
   const session = await prisma.session.findUnique({
     where: { roomCode },
@@ -302,6 +433,11 @@ export async function getSessionState(roomCode: string): Promise<SessionStatePay
   });
 
   if (!session) return null;
+
+  const snapshot: any = (session as any).snapshot;
+  const reviewState = snapshot?.reviewState || null;
+  const isPostGame = session.status === 'RESULTS' || session.status === 'ENDED';
+  const isReviewRevealed = Boolean(reviewState?.revealed && isPostGame);
 
   // Authoritative scores across teams and individuals
   const scores = await calculateSessionScores(session.id);
@@ -574,14 +710,46 @@ export async function getSessionState(roomCode: string): Promise<SessionStatePay
       tracesUnlockedCount: number;
       clearedFalsePositivesCount: number;
       hypothesis?: string;
+      hasHypothesis?: boolean;
       isSolved: boolean;
       score: number;
+    }>;
+    squadProgress?: Array<{
+      teamId: string;
+      teamName: string;
+      score: number;
+      isSolved: boolean;
+      probesCount: number;
+      clearedFalsePositivesCount: number;
+      tokensRemaining: number;
     }>;
   } | undefined = undefined;
 
   if (session.currentGame?.template === 'ROGUE_SCANNER') {
     const scannerSubs = submissions.filter(s => s.challengeId === currentChal?.id && s.runId === session.currentRun);
     const events = Array.isArray(chalConfig?.events) ? chalConfig.events : [];
+
+    const sanitizeProbeSummary = (action: string, target?: string, isClearedFp?: boolean): string => {
+      switch (action) {
+        case 'DEEP_TRACE':
+          return isClearedFp
+            ? `Audited telemetry event ${target || ''} (Benign signature verified)`
+            : `Deep kernel trace executed on ${target || 'event'}`;
+        case 'PATTERN_OVERLAY':
+        case 'COMPARE_EVENTS':
+          return `Multi-event cadence correlation analysis [${target || 'cluster'}]`;
+        case 'SCAN_BASELINE':
+          return `Baseline profile scan for ${target || 'cluster protocols'}`;
+        case 'FILTER_STREAM':
+          return 'Telemetry stream filter query executed';
+        case 'REQUEST_HINT':
+          return `Decryption advisory guidance accessed (Tier ${target || 1})`;
+        case 'SET_HYPOTHESIS':
+          return 'Forensic working hypothesis filed';
+        default:
+          return 'Cluster telemetry probe executed';
+      }
+    };
 
     const allRecentProbes: Array<{
       playerName: string;
@@ -596,17 +764,20 @@ export async function getSessionState(roomCode: string): Promise<SessionStatePay
     const activeAnalysts = scannerSubs.map(s => {
       const meta = (s.metadata as any) || {};
       const probes = Array.isArray(meta.probeLog) ? meta.probeLog : [];
+      const clearedList = Array.isArray(meta.clearedFalsePositives) ? meta.clearedFalsePositives : [];
       for (const p of probes) {
+        const isFp = clearedList.includes(p.target);
+        const safeTarget = (p.action === 'SET_HYPOTHESIS' && !isReviewRevealed) ? undefined : p.target;
         allRecentProbes.push({
           playerName: s.player?.user?.username || 'Analyst',
           action: p.action || 'PROBE',
-          target: p.target,
-          summary: p.summary || 'Telemetry probe executed',
+          target: safeTarget,
+          summary: sanitizeProbeSummary(p.action, p.target, isFp),
           timestamp: p.timestamp || Date.now(),
         });
       }
 
-      const cleared = Array.isArray(meta.clearedFalsePositives) ? meta.clearedFalsePositives.length : 0;
+      const cleared = clearedList.length;
       totalClearedFP += cleared;
 
       return {
@@ -615,13 +786,32 @@ export async function getSessionState(roomCode: string): Promise<SessionStatePay
         tokensUsed: meta.tokensUsed ?? 0,
         tracesUnlockedCount: Array.isArray(meta.unlockedTraces) ? meta.unlockedTraces.length : 0,
         clearedFalsePositivesCount: cleared,
-        hypothesis: meta.activeHypothesis,
+        hasHypothesis: Boolean(meta.activeHypothesis),
+        ...(isReviewRevealed ? { hypothesis: meta.activeHypothesis } : {}),
         isSolved: s.isCorrect,
         score: s.score || 0,
       };
     });
 
     allRecentProbes.sort((a, b) => b.timestamp - a.timestamp);
+
+    const squadProgress = teamRoster.teams.map(t => {
+      const teamSubs = scannerSubs.filter(s => s.teamId === t.teamId);
+      const isSolved = teamSubs.some(s => s.isCorrect);
+      const teamScore = scores.teams.find(ts => ts.teamId === t.teamId)?.finalScore || 0;
+      const meta = (teamSubs[0]?.metadata as any) || {};
+      const cleared = Array.isArray(meta.clearedFalsePositives) ? meta.clearedFalsePositives.length : 0;
+      const probes = Array.isArray(meta.probeLog) ? meta.probeLog : [];
+      return {
+        teamId: t.teamId,
+        teamName: t.teamName,
+        score: teamScore,
+        isSolved,
+        probesCount: probes.length,
+        clearedFalsePositivesCount: cleared,
+        tokensRemaining: meta.actionTokensRemaining ?? (chalConfig?.actionBudget || 15),
+      };
+    });
 
     scannerProgress = {
       scenarioTitle: chalConfig?.scenarioTitle || currentChal?.prompt || 'ROGUE SCANNER TELEMETRY',
@@ -630,8 +820,9 @@ export async function getSessionState(roomCode: string): Promise<SessionStatePay
       totalAnalysts: session.players.length,
       solvedCount: scannerSubs.filter(s => s.isCorrect).length,
       clearedFalsePositivesCount: totalClearedFP,
-      recentProbes: allRecentProbes.slice(0, 12),
+      recentProbes: allRecentProbes.slice(0, 16),
       activeAnalysts,
+      squadProgress,
     };
   }
 
@@ -764,29 +955,7 @@ export async function getSessionState(roomCode: string): Promise<SessionStatePay
 
   // Prefer the frozen snapshot for live gameplay so editor edits never mutate
   // an active session. Fall back to the live Game row for legacy sessions.
-  const snapshot: any = (session as any).snapshot;
   const liveChallenges = (session.currentGame as any)?.challenges || [];
-
-  const safeChallenge = (ch: any) => {
-    if (!ch.config) return ch;
-    // Strip answer-revealing fields and explanation from config before sending to clients
-    const { answer, correct, correctSequence, optimalPath, correctRoute, bug, solution, solutionPatch, secret, culpritId, secretCulpritId, anomalousEventIds, anomalousEventId, anomalyMechanism, explanation, ...safeConfig } = ch.config;
-    if (Array.isArray(safeConfig.rules)) {
-      safeConfig.rules = safeConfig.rules.map((r: any) => {
-        const { hasBug, ...safeRule } = r;
-        return safeRule;
-      });
-    }
-    if (Array.isArray(safeConfig.events)) {
-      safeConfig.events = safeConfig.events.map((evt: any) => {
-        const { traceDetails, isRogue, ...safeEvt } = evt;
-        return safeEvt;
-      });
-    }
-    const safeCh = { ...ch, options: safeConfig.options ?? ch.options, config: safeConfig };
-    delete (safeCh as any).explanation;
-    return safeCh;
-  };
 
   const snapshotChallenges = (Array.isArray(snapshot?.challenges) ? snapshot.challenges : []).map((c: any) => {
     const { answer, correct, ...safe } = c;
@@ -825,11 +994,7 @@ export async function getSessionState(roomCode: string): Promise<SessionStatePay
     challengeEndsAt: session.questionEndsAt ? session.questionEndsAt.toISOString() : null,
   } : null;
 
-  // Post-game authorized review mode state
-  const reviewState = (snapshot as any)?.reviewState || null;
-  const isPostGame = session.status === 'RESULTS' || session.status === 'ENDED';
-  const isReviewRevealed = Boolean(reviewState?.revealed && isPostGame);
-
+  // Post-game authorized review mode state (hoisted above)
   const rawSnapshotChallenges = Array.isArray(snapshot?.challenges)
     ? snapshot.challenges
     : liveChallenges;

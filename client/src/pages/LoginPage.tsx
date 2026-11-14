@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { useAuth } from '../features/auth/AuthContext';
+import { useAuth } from '../features/auth/useAuth';
 import { 
   Eye, 
   EyeOff, 
@@ -24,6 +24,34 @@ import api from '../lib/api';
 // ─── Types ───────────────────────────────────────────────────────────────────
 type PageMode = 'login' | 'register';
 type RegisterType = 'student' | 'gm';
+
+// ─── Error Formatting ────────────────────────────────────────────────────────
+export function formatLoginErrorMessage(err: any): string {
+  if (!err || !err.response) {
+    return 'CONNECTION ERROR — Unable to reach the authentication server. Please check your network connection.';
+  }
+
+  const status: number = err.response.status;
+  const serverError: string = err.response?.data?.error || '';
+  const serverMsgLower = serverError.toLowerCase();
+
+  if (serverMsgLower.includes('maintenance')) {
+    return 'SYSTEM UNDER MAINTENANCE — Only administrators can log in.';
+  }
+  if (serverMsgLower.includes('blocked') || serverMsgLower.includes('suspended')) {
+    return serverError;
+  }
+  if (status === 401) {
+    return 'INVALID CREDENTIALS — Check your Operator ID and passphrase.';
+  }
+  if (status === 429) {
+    return 'RATE LIMIT EXCEEDED — Too many login attempts. Please wait before retrying.';
+  }
+  if (status >= 500) {
+    return 'SERVICE UNAVAILABLE — An internal server error occurred. Please try again later.';
+  }
+  return serverError.trim() ? serverError : 'AUTHORIZATION FAILED — Check your Operator ID and passphrase.';
+}
 
 export default function LoginPage() {
   const { user, login, isLoading } = useAuth();
@@ -144,14 +172,7 @@ export default function LoginPage() {
         navigate('/terminal');
       }
     } catch (err: any) {
-      const msg = err.response?.data?.error;
-      if (msg?.toLowerCase().includes('maintenance')) {
-        setError('SYSTEM UNDER MAINTENANCE — Only administrators can log in.');
-      } else if (msg?.toLowerCase().includes('blocked') || msg?.toLowerCase().includes('suspended')) {
-        setError(msg);
-      } else {
-        setError('AUTHORIZATION FAILED — Check your Operator ID and passphrase.');
-      }
+      setError(formatLoginErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -502,7 +523,7 @@ export default function LoginPage() {
                     {/* Operator ID Field */}
                     <div className="space-y-1.5">
                       <label htmlFor="login-id" className="block text-[11px] font-mono font-bold tracking-wider text-[#00E5FF] uppercase">
-                        &gt; OPERATOR ID (Email / USN / root)
+                        &gt; OPERATOR ID (Email / USN / Username / root)
                       </label>
                       <div className="relative">
                         <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#5c6e84]">
@@ -515,13 +536,13 @@ export default function LoginPage() {
                           autoComplete="username"
                           value={loginIdentifier}
                           onChange={(e) => setLoginIdentifier(e.target.value)}
-                          placeholder="Enter your email, USN or root"
+                          placeholder="Enter your email, USN, username, or root"
                           required
                           className="w-full bg-[#06080d] border-2 border-[#202938] focus:border-[#00E5FF] focus:outline-hidden text-white placeholder-[#7e91a8] font-mono text-sm pl-11 pr-3.5 py-2.5 sm:py-3 rounded-xs transition-colors"
                         />
                       </div>
                       <p className="text-[10px] font-mono text-[#62758c]">
-                        Use your student USN or email. Admins use root.
+                        Use your email, student USN, or username. Admins use root.
                       </p>
                     </div>
 

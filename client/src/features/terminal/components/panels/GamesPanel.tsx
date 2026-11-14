@@ -1,6 +1,6 @@
 import React from 'react';
 import { PanelFrame } from './PanelFrame';
-import { Gamepad2, Shield, Terminal, Zap } from 'lucide-react';
+import { Gamepad2, Zap } from 'lucide-react';
 
 interface GamesPanelProps {
   data: any;

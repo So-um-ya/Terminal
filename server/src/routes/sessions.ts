@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../lib/prisma';
 import { authenticate, AuthRequest } from '../middleware/auth';
+import { joinRateLimiter } from '../middleware/rateLimiter';
 import { generateSessionCode } from '../utils/sessionCode';
 import { getSessionState, purgeGameSessionChat } from '../services/sessionService';
 import { SessionStatus } from '@prisma/client';
@@ -13,6 +14,7 @@ import {
   hostGameForGameMaster,
   preflightGameForHosting,
   freezeGameSnapshot,
+  SessionTeamModeOverrides,
   applySessionTransition,
   startQuestion,
   lockQuestion,
@@ -48,10 +50,26 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response): Promise<
     return;
   }
 
-  const { eventId, gameId } = req.body;
+  const { eventId, gameId, teamsEnabled, maxTeamSize } = req.body;
   if (!eventId && !gameId) {
     res.status(400).json({ error: 'Either eventId or gameId is required' });
     return;
+  }
+
+  const overrides: SessionTeamModeOverrides = {};
+  if (teamsEnabled !== undefined) {
+    if (typeof teamsEnabled !== 'boolean') {
+      res.status(400).json({ error: 'teamsEnabled must be a boolean.' });
+      return;
+    }
+    overrides.teamsEnabled = teamsEnabled;
+  }
+  if (maxTeamSize !== undefined) {
+    if (typeof maxTeamSize !== 'number' || !Number.isInteger(maxTeamSize) || maxTeamSize < 2 || maxTeamSize > 10) {
+      res.status(400).json({ error: 'maxTeamSize must be an integer between 2 and 10.' });
+      return;
+    }
+    overrides.maxTeamSize = maxTeamSize;
   }
 
   // ── GAME HOST PATH (primary): pre-flight + immutable snapshot + idempotent host ──
@@ -69,7 +87,7 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response): Promise<
         return;
       }
 
-      const result = await hostGameForGameMaster(req.userId!, String(gameId));
+      const result = await hostGameForGameMaster(req.userId!, String(gameId), overrides);
       const session = result.session;
 
       // Publish the underlying game only after it has PASSED pre-flight.
@@ -161,7 +179,15 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response): Promise<
     }
   } while (await prisma.session.findUnique({ where: { roomCode } }));
 
-  const snapshotData = targetGame ? freezeGameSnapshot(targetGame) : null;
+  let snapshotData: { snapshot: any; snapshotVersion: string } | null = null;
+  if (targetGame) {
+    try {
+      snapshotData = freezeGameSnapshot(targetGame, overrides);
+    } catch (err: any) {
+      res.status(err.status || 400).json({ error: err.message || 'Invalid session configuration' });
+      return;
+    }
+  }
 
   const session = await prisma.session.create({
     data: {
@@ -190,7 +216,7 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response): Promise<
 });
 
 // POST /api/sessions/join — student joins a session
-router.post('/join', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/join', joinRateLimiter, authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const { roomCode } = req.body;
   if (!roomCode) {
     res.status(400).json({ error: 'roomCode is required' });
@@ -388,13 +414,14 @@ router.get('/:roomCode/host', authenticate, async (req: AuthRequest, res: Respon
           leaderboardVisibility: snapshot.leaderboardVisibility,
           config: snapshot.config,
           challengeCount: Array.isArray(snapshot.challenges) ? snapshot.challenges.length : 0,
-          // Authoritative frozen questions (public-safe — answers stripped)
+          // Authoritative frozen questions (public-safe — answers and locked clues stripped)
           challenges: (Array.isArray(snapshot.challenges) ? snapshot.challenges : []).map((c: any) => {
-            const { answer, correct, ...safe } = c;
+            const { answer, correct, onSuccess, ...safe } = c;
             const config = c.config ? { ...c.config } : {};
             delete config.answer;
             delete config.correct;
             delete config.solutionPatch;
+            delete config.onSuccess;
             return { ...safe, config };
           }),
         }
@@ -576,12 +603,16 @@ router.post('/:id/purge-chat', authenticate, async (req: AuthRequest, res: Respo
 
 // POST /api/sessions/active/submit
 router.post('/active/submit', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
-  const answer = req.body.answer !== undefined 
-    ? req.body.answer 
+  const answer = req.body.answer !== undefined
+    ? req.body.answer
     : (req.body.actionPlan !== undefined ? { actionPlan: req.body.actionPlan } : undefined);
-  
+
+  const targetRoomCode = req.body.sessionCode || req.body.code;
   const sessionPlayer = await prisma.sessionPlayer.findFirst({
-    where: { userId: req.userId! },
+    where: {
+      userId: req.userId!,
+      ...(targetRoomCode ? { session: { roomCode: String(targetRoomCode).toUpperCase() } } : {})
+    },
     orderBy: { joinedAt: 'desc' },
     include: { session: { include: { currentGame: true } } }
   });
@@ -592,28 +623,41 @@ router.post('/active/submit', authenticate, async (req: AuthRequest, res: Respon
   }
 
   const session = sessionPlayer.session;
+  const sessionSnapshot: any = session.snapshot;
+  const isTeamsMode = sessionSnapshot?.teamsEnabled !== undefined
+    ? Boolean(sessionSnapshot.teamsEnabled)
+    : Boolean(session.currentGame?.teamsEnabled);
+
+  if (isTeamsMode && !sessionPlayer.teamId) {
+    res.status(403).json({
+      error: 'TEAM_MEMBERSHIP_REQUIRED: Players must belong to a team to submit in team mode',
+      code: 'TEAM_MEMBERSHIP_REQUIRED',
+    });
+    return;
+  }
+
   const gameTemplate = registry.getTemplate(session.currentGame?.template || 'QUIZ');
 
   let challengeId = session.currentChallengeId;
   let statusValid = session.status === 'QUESTION_ACTIVE';
 
   if (gameTemplate?.progressionConfig?.type === 'CHAIN') {
-    statusValid = session.status === 'ROUND_ACTIVE';
-    
+    statusValid = session.status === 'ROUND_ACTIVE' || session.status === 'QUESTION_ACTIVE';
+
     const challenges = await prisma.challenge.findMany({
       where: { gameId: session.currentGameId! },
       orderBy: { position: 'asc' }
     });
-    
+
     const successfulSubmissions = await prisma.submission.findMany({
-      where: { 
+      where: {
         sessionId: session.id,
         runId: session.currentRun,
         isCorrect: true,
         ...(sessionPlayer.teamId ? { teamId: sessionPlayer.teamId } : { playerId: sessionPlayer.id })
       }
     });
-    
+
     const solvedChallengeIds = new Set(successfulSubmissions.map(s => s.challengeId));
     const currentChainChallenge = challenges.find(c => !solvedChallengeIds.has(c.id));
     if (currentChainChallenge) {
@@ -632,6 +676,14 @@ router.post('/active/submit', authenticate, async (req: AuthRequest, res: Respon
 
   if (!statusValid || !challengeId) {
     res.status(400).json({ error: 'No active question accepting submissions' });
+    return;
+  }
+
+  if (req.body.challengeId && challengeId && req.body.challengeId !== challengeId) {
+    res.status(400).json({
+      error: 'WRONG_ROUND',
+      message: 'Submitted challenge ID does not match active challenge'
+    });
     return;
   }
 
@@ -654,7 +706,26 @@ router.post('/active/submit', authenticate, async (req: AuthRequest, res: Respon
   // Grade against the FROZEN snapshot — never the live Challenge row.
   const challenge = getChallengeForLiveSession(session, liveChallenge);
 
+  if (req.body.challengeId && req.body.challengeId !== challenge.id) {
+    res.status(400).json({
+      error: 'WRONG_ROUND',
+      message: 'Submitted challenge ID does not match active challenge'
+    });
+    return;
+  }
+
   const config = challenge.config as any;
+
+  if (config.mechanic && typeof answer === 'object' && answer !== null && answer.mechanic) {
+    if (String(answer.mechanic).toUpperCase().trim() !== String(config.mechanic).toUpperCase().trim()) {
+      res.status(400).json({
+        error: 'WRONG_ROUND',
+        message: `Answer mechanic ${answer.mechanic} does not match active round mechanic ${config.mechanic}`
+      });
+      return;
+    }
+  }
+
   let validationType = gameTemplate?.challengeSchema?.validationType || 'EXACT';
   if (challenge.type === 'MULTIPLE_CHOICE' || challenge.type === 'MULTI_CHOICE' || Array.isArray(config?.answer)) {
     validationType = 'MULTI_SELECT';
@@ -677,6 +748,14 @@ router.post('/active/submit', authenticate, async (req: AuthRequest, res: Respon
   };
 
   const validationResult = Validator.validate(validationType, context);
+  if (validationResult.details?.error === 'DUPLICATE_PILLAR_CARD') {
+    res.status(400).json({
+      error: 'DUPLICATE_PILLAR_CARD',
+      message: 'Duplicate card assigned across pillars',
+      details: validationResult.details,
+    });
+    return;
+  }
   let isCorrect = validationResult.isCorrect;
 
   let pointsAwarded = 0;
@@ -691,14 +770,15 @@ router.post('/active/submit', authenticate, async (req: AuthRequest, res: Respon
     gameTemplate?.id === 'ROGUE_SCANNER' ||
     gameTemplate?.id === 'THE_WITNESS' ||
     gameTemplate?.id === 'BUG_HUNT' ||
-    gameTemplate?.id === 'LOGIC_HEIST';
+    gameTemplate?.id === 'LOGIC_HEIST' ||
+    gameTemplate?.id === 'DATA_HUNT';
 
   // Enforce late submission rejection if timer expired and not explicitly allowed
   if (!isExploratoryGame && session.challengeStartTime && challenge.timeLimit > 0) {
     const timeLimitMs = challenge.timeLimit * 1000;
     const isLate = responseTimeMs > timeLimitMs;
     // We treat 2 seconds grace period just for network latency unless it's strictly enforced.
-    // The spec says "When timer reaches zero: QUESTION LOCKED." 
+    // The spec says "When timer reaches zero: QUESTION LOCKED."
     const allowLate = (session.currentGame?.config as any)?.allowLateAnswers === true;
     if (isLate && !allowLate) {
       res.status(400).json({ error: 'Submission closed' });
@@ -740,7 +820,7 @@ router.post('/active/submit', authenticate, async (req: AuthRequest, res: Respon
         if (sub.isCorrect) streakCount++;
         else break;
       }
-      
+
       // Store streakCount in session object temporarily to return it
       (session as any)._streakCount = streakCount;
 
@@ -799,6 +879,7 @@ router.post('/active/submit', authenticate, async (req: AuthRequest, res: Respon
         const parsed = typeof answer === 'object' ? answer : JSON.parse(String(answer));
         const { Validator: V } = require('../engine');
         const validationDetails = V.validateBugHunt({ challengeConfig: config, submission: parsed });
+        isCorrect = validationDetails.isCorrect;
         executionTrace = validationDetails.details;
         submissionMetadata = {
           attempts: parsed.attempts || 1,
@@ -833,15 +914,83 @@ router.post('/active/submit', authenticate, async (req: AuthRequest, res: Respon
       try {
         const parsed = typeof answer === 'object' ? answer : JSON.parse(String(answer));
         const { Validator: V } = require('../engine');
-        const validationResult = V.validateTheWitness({ challengeConfig: config, submission: parsed });
-        isCorrect = validationResult.isCorrect;
+        const witnessResult = V.validateTheWitness({ challengeConfig: config, submission: parsed });
 
-        const priorMeta = (existingSub?.metadata as any) || {};
+        if (witnessResult.details?.error === 'DUPLICATE_PILLAR_CARD') {
+          res.status(400).json({
+            error: 'DUPLICATE_PILLAR_CARD',
+            message: 'Duplicate card assigned across pillars',
+            details: witnessResult.details,
+          });
+          return;
+        }
+
+        isCorrect = witnessResult.isCorrect;
+        executionTrace = witnessResult.details;
+
+        let priorMeta = (existingSub?.metadata as any) || {};
+        if (isTeamsMode && sessionPlayer.teamId) {
+          const teamSub = await prisma.submission.findFirst({
+            where: {
+              sessionId: session.id,
+              challengeId: challenge.id,
+              teamId: sessionPlayer.teamId,
+              runId: session.currentRun,
+            },
+            orderBy: { submittedAt: 'desc' }
+          });
+          if (teamSub?.metadata) {
+            const teamMeta = teamSub.metadata as any;
+            priorMeta = {
+              ...teamMeta,
+              ...priorMeta,
+              cluesUnlocked: teamMeta.cluesUnlocked || priorMeta.cluesUnlocked || [],
+              totalCluePenalty: Math.max(Number(teamMeta.totalCluePenalty || 0), Number(priorMeta.totalCluePenalty || 0)),
+              failedAttempts: Math.max(Number(teamMeta.failedAttempts || 0), Number(priorMeta.failedAttempts || 0)),
+              lastAnswerHash: teamMeta.lastAnswerHash || priorMeta.lastAnswerHash,
+            };
+          }
+        }
+
+        const crypto = require('crypto');
+        const answerPayloadStr = typeof answer === 'object' ? JSON.stringify(answer) : String(answer ?? '');
+        const currentAnswerHash = crypto.createHash('sha256').update(answerPayloadStr).digest('hex');
+
+        const priorFailedAttempts = Number(priorMeta.failedAttempts || 0);
+        const isDuplicatePayload = Boolean(priorMeta.lastAnswerHash && priorMeta.lastAnswerHash === currentAnswerHash);
+
+        let failedAttempts = priorFailedAttempts;
+        if (!isDuplicatePayload && !isCorrect) {
+          failedAttempts = priorFailedAttempts + 1;
+        }
+
+        // Agreed schedule:
+        // 1st incorrect: 0 penalty
+        // 2nd incorrect: 15 penalty
+        // 3rd and subsequent: 30 additional points each (cumulative 45, 75, ...)
+        let attemptPenalty = 0;
+        if (failedAttempts >= 2) {
+          attemptPenalty = 15 + (failedAttempts - 2) * 30;
+        }
+
+        const totalCluePenalty = Number(priorMeta.totalCluePenalty ?? priorMeta.cluePenalty ?? 0);
+        const rawScore = Number(witnessResult.scoreModifier !== undefined ? witnessResult.scoreModifier : (isCorrect ? challenge.points : 0));
+        const finalRoundScore = Math.max(0, Math.min(100, rawScore - totalCluePenalty - attemptPenalty));
+
         submissionMetadata = {
           ...priorMeta,
+          mechanic: config.mechanic,
+          rawScore,
+          finalRoundScore,
+          totalCluePenalty,
+          attemptPenalty,
+          failedAttempts,
+          lastAnswerHash: currentAnswerHash,
+          isSolved: isCorrect,
+          witnessResult,
+          executionTrace: witnessResult.details,
           accusedSuspectId: parsed.accusedSuspectId || parsed.suspectId || parsed.id || parsed.answer,
           accusedSuspectName: parsed.accusedSuspectName || parsed.name,
-          isSolved: isCorrect,
           isAccused: true,
         };
       } catch {
@@ -851,10 +1000,31 @@ router.post('/active/submit', authenticate, async (req: AuthRequest, res: Respon
       try {
         const parsed = typeof answer === 'object' ? answer : JSON.parse(String(answer));
         const { Validator: V } = require('../engine');
-        const validationResult = V.validateRogueScanner({ challengeConfig: config, submission: parsed });
+        let priorMeta = (existingSub?.metadata as any) || {};
+
+        // In team mode, retrieve authoritative shared squad metadata
+        if (isTeamsMode && sessionPlayer.teamId) {
+          const teamSub = await prisma.submission.findFirst({
+            where: {
+              sessionId: session.id,
+              challengeId: challenge.id,
+              teamId: sessionPlayer.teamId,
+              runId: session.currentRun,
+            },
+            orderBy: { submittedAt: 'desc' },
+          });
+          if (teamSub && teamSub.metadata) {
+            priorMeta = { ...(teamSub.metadata as any), ...priorMeta };
+          }
+        }
+
+        const validationResult = V.validateRogueScanner({
+          challengeConfig: config,
+          submission: parsed,
+          metadata: priorMeta,
+        });
         isCorrect = validationResult.isCorrect;
 
-        const priorMeta = (existingSub?.metadata as any) || {};
         const priorIncorrect = Number(priorMeta.priorIncorrectAccusations || 0) + (isCorrect ? 0 : 1);
         submissionMetadata = {
           ...priorMeta,
@@ -862,6 +1032,7 @@ router.post('/active/submit', authenticate, async (req: AuthRequest, res: Respon
           anomalyMechanism: parsed.anomalyMechanism || parsed.mechanism,
           supportingEvidence: parsed.supportingEvidence || parsed.corroboratingClue || parsed.clue,
           hasCorroboratingClue: validationResult.details?.hasCorroboratingClue || false,
+          scoreBreakdown: validationResult.details?.scoreBreakdown,
           isSolved: isCorrect,
           isAccused: true,
           priorIncorrectAccusations: priorIncorrect,
@@ -1064,6 +1235,10 @@ router.post('/active/submit', authenticate, async (req: AuthRequest, res: Respon
     }
 
     if (existingSub && existingSub.isCorrect) {
+      if (isExploratoryGame) {
+        res.status(400).json({ error: 'Already submitted' });
+        return;
+      }
       if (gameTemplate?.id === 'RAPID_FIRE') {
         const cfg = (challenge.config as any) || {};
         res.json({
@@ -1086,7 +1261,7 @@ router.post('/active/submit', authenticate, async (req: AuthRequest, res: Respon
       return;
     }
 
-    if (existingSub && gameTemplate?.id !== 'LOGIC_HEIST' && gameTemplate?.id !== 'BUG_HUNT' && gameTemplate?.id !== 'THE_WITNESS' && gameTemplate?.id !== 'ROGUE_SCANNER' && gameTemplate?.id !== 'SILENT_MISSION' && gameTemplate?.id !== 'SIGNAL_ROUTER' && gameTemplate?.id !== 'THE_THRESHOLD' && gameTemplate?.id !== 'TEAM_CHALLENGE' && !config.dock && !(session.currentGame?.config as any)?.allowMultipleAttempts) {
+    if (existingSub && !isExploratoryGame && gameTemplate?.id !== 'TEAM_CHALLENGE' && !config.dock && !(session.currentGame?.config as any)?.allowMultipleAttempts) {
       if (gameTemplate?.id === 'RAPID_FIRE') {
         const cfg = (challenge.config as any) || {};
         res.json({
@@ -1183,36 +1358,46 @@ router.post('/active/submit', authenticate, async (req: AuthRequest, res: Respon
         calculatedPoints += challenge.points * 0.15;
       }
       pointsAwarded = Math.round(calculatedPoints);
-    } else if (gameTemplate?.id === 'THE_WITNESS' && isCorrect) {
-      let calculatedPoints = challenge.points;
-      const questionsRemaining = Number(submissionMetadata?.questionsRemaining ?? 0);
-      
-      // Query conservation bonus: 20 pts per unused question
-      if (questionsRemaining > 0) {
-        calculatedPoints += questionsRemaining * 20;
-      }
+    } else if (gameTemplate?.id === 'THE_WITNESS') {
+      if (config.mechanic) {
+        const rawScore = Number(submissionMetadata?.rawScore ?? (isCorrect ? 100 : 0));
+        const totalCluePenalty = Number(submissionMetadata?.totalCluePenalty ?? 0);
+        const attemptPenalty = Number(submissionMetadata?.attemptPenalty ?? 0);
+        pointsAwarded = Math.max(0, Math.min(100, rawScore - totalCluePenalty - attemptPenalty));
+      } else if (isCorrect) {
+        let calculatedPoints = challenge.points;
+        const questionsRemaining = Number(submissionMetadata?.questionsRemaining ?? 0);
 
-      // Efficiency bonus: if average reduction >= 35%
-      const history = Array.isArray(submissionMetadata?.inquiryHistory) ? submissionMetadata.inquiryHistory : [];
-      if (history.length > 0) {
-        let totalReductionRate = 0;
-        let runningActive = (config.suspects || []).length;
-        for (const h of history) {
-          const elim = Array.isArray(h.eliminatedSuspectIds) ? h.eliminatedSuspectIds.length : 0;
-          if (runningActive > 0) {
-            totalReductionRate += elim / runningActive;
-            runningActive = Math.max(1, runningActive - elim);
+        // Query conservation bonus: 20 pts per unused question
+        if (questionsRemaining > 0) {
+          calculatedPoints += questionsRemaining * 20;
+        }
+
+        // Efficiency bonus: if average reduction >= 35%
+        const history = Array.isArray(submissionMetadata?.inquiryHistory) ? submissionMetadata.inquiryHistory : [];
+        if (history.length > 0) {
+          let totalReductionRate = 0;
+          let runningActive = (config.suspects || []).length;
+          for (const h of history) {
+            const elim = Array.isArray(h.eliminatedSuspectIds) ? h.eliminatedSuspectIds.length : 0;
+            if (runningActive > 0) {
+              totalReductionRate += elim / runningActive;
+              runningActive = Math.max(1, runningActive - elim);
+            }
+          }
+          const avgReduction = totalReductionRate / history.length;
+          if (avgReduction >= 0.35) {
+            calculatedPoints += Math.round(challenge.points * 0.15); // +15% Grand Detective bonus
           }
         }
-        const avgReduction = totalReductionRate / history.length;
-        if (avgReduction >= 0.35) {
-          calculatedPoints += Math.round(challenge.points * 0.15); // +15% Grand Detective bonus
-        }
-      }
 
-      pointsAwarded = Math.round(calculatedPoints);
+        pointsAwarded = Math.round(calculatedPoints);
+      } else {
+        pointsAwarded = 0;
+      }
     } else if (gameTemplate?.id === 'ROGUE_SCANNER' || validationType === 'ROGUE_SCANNER') {
       const scoringConfig = (config.scoring || {}) as any;
+      const formula = scoringConfig.formula || 'HYBRID';
       const basePoints = scoringConfig.basePoints !== undefined ? Number(scoringConfig.basePoints) : 100;
       const corroboratingBonus = scoringConfig.corroboratingBonus !== undefined ? Number(scoringConfig.corroboratingBonus) : 30;
       const tokenBonusPerUnit = scoringConfig.tokenBonusPerUnit !== undefined ? Number(scoringConfig.tokenBonusPerUnit) : 10;
@@ -1220,26 +1405,34 @@ router.post('/active/submit', authenticate, async (req: AuthRequest, res: Respon
       const incorrectPenalty = scoringConfig.incorrectPenalty !== undefined ? Number(scoringConfig.incorrectPenalty) : -40;
 
       if (isCorrect) {
-        let calculatedPoints = basePoints;
+        if (formula === '100_POINT_RUBRIC' && submissionMetadata?.scoreBreakdown?.totalScore !== undefined) {
+          pointsAwarded = submissionMetadata.scoreBreakdown.totalScore;
+        } else {
+          let calculatedPoints = basePoints;
 
-        // Corroborating clue bonus: +30
-        if (submissionMetadata?.hasCorroboratingClue) {
-          calculatedPoints += corroboratingBonus;
+          // Corroborating clue bonus: +30
+          if (submissionMetadata?.hasCorroboratingClue) {
+            calculatedPoints += corroboratingBonus;
+          }
+
+          // Unused investigation tokens default to actionBudget if no probes were executed
+          const defaultBudget = Number(config.actionBudget || 10);
+          const tokensRemaining = submissionMetadata?.actionTokensRemaining !== undefined
+            ? Number(submissionMetadata.actionTokensRemaining)
+            : defaultBudget;
+
+          if (tokensRemaining > 0) {
+            calculatedPoints += tokensRemaining * tokenBonusPerUnit;
+          }
+
+          // Clean Sheet: +20 if solved on first attempt without prior incorrect attempts
+          const priorIncorrectAccusations = Number((existingSub?.metadata as any)?.priorIncorrectAccusations || 0);
+          if (priorIncorrectAccusations === 0) {
+            calculatedPoints += cleanSheetBonus;
+          }
+
+          pointsAwarded = Math.round(calculatedPoints);
         }
-
-        // Unused investigation tokens: +10 each
-        const tokensRemaining = Number(submissionMetadata?.actionTokensRemaining ?? 0);
-        if (tokensRemaining > 0) {
-          calculatedPoints += tokensRemaining * tokenBonusPerUnit;
-        }
-
-        // Clean Sheet: +20 if solved on first attempt without prior incorrect attempts
-        const priorIncorrectAccusations = Number((existingSub?.metadata as any)?.priorIncorrectAccusations || 0);
-        if (priorIncorrectAccusations === 0) {
-          calculatedPoints += cleanSheetBonus;
-        }
-
-        pointsAwarded = Math.round(calculatedPoints);
       } else {
         // Incorrect accusation penalty: -40
         pointsAwarded = incorrectPenalty;
@@ -1300,6 +1493,15 @@ router.post('/active/submit', authenticate, async (req: AuthRequest, res: Respon
       } else {
         pointsAwarded = 0;
       }
+    } else if (gameTemplate?.id === 'DATA_HUNT' && isCorrect) {
+      let multiplier = 1.0;
+      if (attemptNumber === 2) multiplier = 0.85;
+      else if (attemptNumber >= 3) multiplier = 0.70;
+      let calculatedPoints = challenge.points * multiplier;
+      if (challenge.timeLimit > 0 && responseTimeMs < (challenge.timeLimit * 1000) / 2) {
+        calculatedPoints += challenge.points * 0.10;
+      }
+      pointsAwarded = Math.round(calculatedPoints);
     }
 
     if (submissionMetadata) {
@@ -1336,6 +1538,107 @@ router.post('/active/submit', authenticate, async (req: AuthRequest, res: Respon
       }
     });
 
+    if ((gameTemplate?.id === 'THE_WITNESS' || validationType === 'THE_WITNESS') && isTeamsMode && sessionPlayer.teamId) {
+      try {
+        const teammates = await prisma.sessionPlayer.findMany({
+          where: {
+            sessionId: session.id,
+            teamId: sessionPlayer.teamId,
+            id: { not: sessionPlayer.id },
+          }
+        });
+        for (const mate of teammates) {
+          const mateSub = await prisma.submission.findUnique({
+            where: {
+              sessionId_challengeId_playerId_runId: {
+                sessionId: session.id,
+                challengeId: challenge.id,
+                playerId: mate.id,
+                runId: session.currentRun,
+              }
+            }
+          });
+          if (mateSub) {
+            const mateMeta = (mateSub.metadata as any) || {};
+            await prisma.submission.update({
+              where: { id: mateSub.id },
+              data: {
+                metadata: {
+                  ...mateMeta,
+                  failedAttempts: submissionMetadata?.failedAttempts,
+                  lastAnswerHash: submissionMetadata?.lastAnswerHash,
+                  totalCluePenalty: submissionMetadata?.totalCluePenalty,
+                  attemptPenalty: submissionMetadata?.attemptPenalty,
+                }
+              }
+            });
+          }
+        }
+      } catch (err) {
+        console.error('[Submit] Error syncing witness team metadata:', err);
+      }
+    }
+
+    if ((gameTemplate?.id === 'ROGUE_SCANNER' || validationType === 'ROGUE_SCANNER') && isTeamsMode && sessionPlayer.teamId) {
+      try {
+        const teammates = await prisma.sessionPlayer.findMany({
+          where: {
+            sessionId: session.id,
+            teamId: sessionPlayer.teamId,
+            id: { not: sessionPlayer.id },
+          }
+        });
+        for (const mate of teammates) {
+          const mateSub = await prisma.submission.findUnique({
+            where: {
+              sessionId_challengeId_playerId_runId: {
+                sessionId: session.id,
+                challengeId: challenge.id,
+                playerId: mate.id,
+                runId: session.currentRun,
+              }
+            }
+          });
+          const mateMeta = (mateSub?.metadata as any) || {};
+          const syncedMeta = {
+            ...mateMeta,
+            priorIncorrectAccusations: submissionMetadata?.priorIncorrectAccusations,
+            hasCorroboratingClue: submissionMetadata?.hasCorroboratingClue,
+            scoreBreakdown: submissionMetadata?.scoreBreakdown,
+            isSolved: isCorrect ? true : Boolean(mateSub?.isCorrect),
+            isAccused: true,
+          };
+          if (mateSub) {
+            await prisma.submission.update({
+              where: { id: mateSub.id },
+              data: {
+                isCorrect: isCorrect ? true : mateSub.isCorrect,
+                score: isCorrect ? pointsAwarded : mateSub.score,
+                metadata: syncedMeta,
+              }
+            });
+          } else {
+            await prisma.submission.create({
+              data: {
+                sessionId: session.id,
+                challengeId: challenge.id,
+                playerId: mate.id,
+                runId: session.currentRun,
+                answer: '',
+                isCorrect,
+                score: pointsAwarded,
+                responseTime: responseTimeMs,
+                teamId: sessionPlayer.teamId,
+                metadata: syncedMeta,
+              }
+            });
+          }
+        }
+      } catch (err) {
+        console.error('[Submit] Error syncing rogue scanner team metadata:', err);
+      }
+    }
+
     const io = req.app.get('io');
     if (io) {
       const state = await getSessionState(session.roomCode);
@@ -1367,16 +1670,32 @@ router.post('/active/submit', authenticate, async (req: AuthRequest, res: Respon
 
     if (isSpecialFeedbackMode) {
       const challengeConfig = (challenge.config as any) || {};
-      res.json({ 
-        submission, 
-        isCorrect, 
+      const isWitness = gameTemplate?.id === 'THE_WITNESS';
+      res.json({
+        submission,
+        isCorrect,
         pointsAwarded,
-        correctAnswer: challengeConfig.answer !== undefined ? challengeConfig.answer : (challengeConfig.correct !== undefined ? challengeConfig.correct : null),
+        correctAnswer: isWitness ? null : (challengeConfig.answer !== undefined ? challengeConfig.answer : (challengeConfig.correct !== undefined ? challengeConfig.correct : null)),
         explanation: challengeConfig.explanation || (challenge as any).explanation || null,
+        revealText: isWitness
+          ? (isCorrect ? (challengeConfig.revealText || challengeConfig.storyReveal || null) : null)
+          : (isCorrect ? (challengeConfig.onSuccess || challengeConfig.revealText || null) : null),
+        onSuccess: isCorrect ? (challengeConfig.onSuccess || (challenge as any).onSuccess || null) : null,
+        isRoundComplete: isWitness ? isCorrect : undefined,
+        scoreBreakdown: isWitness && config.mechanic ? {
+          baseEarned: Number(submissionMetadata?.rawScore ?? (isCorrect ? 100 : 0)),
+          cluePenalty: -Number(submissionMetadata?.totalCluePenalty ?? 0),
+          attemptPenalty: -Number(submissionMetadata?.attemptPenalty ?? 0),
+          speedBonus: 0,
+          finalRoundScore: pointsAwarded,
+          priorFailedAttempts: Number(submissionMetadata?.failedAttempts ?? 0),
+          details: submissionMetadata?.witnessResult?.details,
+        } : (gameTemplate?.id === 'ROGUE_SCANNER' ? submissionMetadata?.scoreBreakdown : undefined),
         isChainReaction: gameTemplate?.progressionConfig?.type === 'CHAIN',
+        isDataHunt: gameTemplate?.id === 'DATA_HUNT',
         isRapidFire: false,
         isBugHunt: gameTemplate?.id === 'BUG_HUNT',
-        isWitness: gameTemplate?.id === 'THE_WITNESS',
+        isWitness,
         isRogueScanner: gameTemplate?.id === 'ROGUE_SCANNER',
         isSilentMission: gameTemplate?.id === 'SILENT_MISSION',
         isSignalRouter: gameTemplate?.id === 'SIGNAL_ROUTER',
@@ -1441,6 +1760,19 @@ router.post('/:code/submit', authenticate, async (req: AuthRequest, res: Respons
 
   if (!sessionPlayer) {
     res.status(403).json({ error: 'Not joined to session' });
+    return;
+  }
+
+  const sessionSnapshot: any = session.snapshot;
+  const isTeamsMode = sessionSnapshot?.teamsEnabled !== undefined
+    ? Boolean(sessionSnapshot.teamsEnabled)
+    : Boolean(session.currentGame?.teamsEnabled);
+
+  if (isTeamsMode && !sessionPlayer.teamId) {
+    res.status(403).json({
+      error: 'TEAM_MEMBERSHIP_REQUIRED: Players must belong to a team to submit in team mode',
+      code: 'TEAM_MEMBERSHIP_REQUIRED',
+    });
     return;
   }
 
@@ -2061,8 +2393,8 @@ router.post('/:code/answer', authenticate, async (req: AuthRequest, res: Respons
   const config = (challenge.config || {}) as any;
 
   if (validationType === 'SIGNAL_ROUTER' || gameTemplate?.id === 'SIGNAL_ROUTER') {
-    const rawRoute = req.body.route !== undefined 
-      ? req.body.route 
+    const rawRoute = req.body.route !== undefined
+      ? req.body.route
       : (req.body.answer?.route || (Array.isArray(req.body.answer) ? req.body.answer : []));
     const route = Array.isArray(rawRoute) ? rawRoute : [];
 
@@ -2210,6 +2542,10 @@ router.post('/:code/experiment', authenticate, async (req: AuthRequest, res: Res
   }
 
   const config = (challenge.config || {}) as any;
+  if (config.mechanic === 'BLACK_BOX' || req.body.probeVector || session.currentGame?.template === 'THE_WITNESS') {
+    return handleWitnessExperimentProbe(req, res);
+  }
+
   const rules = config.rules || [];
   const { Validator: V } = require('../engine');
   const evalResult = V.evaluateBugHuntRules(rules, input, config.defaultOutput || 'UNKNOWN');
@@ -2673,16 +3009,49 @@ router.get('/:code/witness-state', authenticate, async (req: AuthRequest, res: R
   const suspects: Array<Record<string, any>> = Array.isArray(config.suspects) ? config.suspects : [];
   const questionBudget = Number(config.questionBudget || 5);
 
-  const sub = await prisma.submission.findUnique({
-    where: {
-      sessionId_challengeId_playerId_runId: {
+  const sessionSnapshot: any = session.snapshot;
+  const isTeamsMode = sessionSnapshot?.teamsEnabled !== undefined
+    ? Boolean(sessionSnapshot.teamsEnabled)
+    : Boolean(session.currentGame?.teamsEnabled);
+
+  let sub = null;
+  if (isTeamsMode && sessionPlayer.teamId) {
+    const solvedTeamSub = await prisma.submission.findFirst({
+      where: {
         sessionId: session.id,
         challengeId: challenge.id,
-        playerId: sessionPlayer.id,
+        teamId: sessionPlayer.teamId,
         runId: session.currentRun,
-      }
+        isCorrect: true,
+      },
+      orderBy: { submittedAt: 'desc' },
+    });
+    if (solvedTeamSub) {
+      sub = solvedTeamSub;
+    } else {
+      sub = await prisma.submission.findFirst({
+        where: {
+          sessionId: session.id,
+          challengeId: challenge.id,
+          teamId: sessionPlayer.teamId,
+          runId: session.currentRun,
+        },
+        orderBy: { submittedAt: 'desc' },
+      });
     }
-  });
+  }
+  if (!sub) {
+    sub = await prisma.submission.findUnique({
+      where: {
+        sessionId_challengeId_playerId_runId: {
+          sessionId: session.id,
+          challengeId: challenge.id,
+          playerId: sessionPlayer.id,
+          runId: session.currentRun,
+        }
+      }
+    });
+  }
 
   const meta = (sub?.metadata as any) || {};
 
@@ -2693,8 +3062,13 @@ router.get('/:code/witness-state', authenticate, async (req: AuthRequest, res: R
     activeSuspectIds: Array.isArray(meta.activeSuspectIds) ? meta.activeSuspectIds : suspects.map(s => s.id),
     eliminatedSuspectIds: Array.isArray(meta.eliminatedSuspectIds) ? meta.eliminatedSuspectIds : [],
     inquiryHistory: Array.isArray(meta.inquiryHistory) ? meta.inquiryHistory : [],
-    isSolved: sub?.isCorrect || false,
-    isAccused: meta.isAccused || false,
+    cluesUnlocked: Array.isArray(meta.cluesUnlocked) ? meta.cluesUnlocked : [],
+    totalCluePenalty: Number(meta.totalCluePenalty ?? meta.cluePenalty ?? 0),
+    experimentTokensRemaining: meta.experimentTokensRemaining !== undefined ? Number(meta.experimentTokensRemaining) : 5,
+    tokensUsed: Number(meta.tokensUsed || 0),
+    probeLog: Array.isArray(meta.probeLog) ? meta.probeLog : [],
+    isSolved: Boolean(sub?.isCorrect || meta.isSolved),
+    isAccused: Boolean(sub?.isCorrect || meta.isAccused),
     score: sub?.score || 0,
   });
 });
@@ -2750,6 +3124,663 @@ router.post('/:code/witness-preview', authenticate, async (req: AuthRequest, res
   res.json(partition);
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+// THE WITNESS — Clue Unlock & Retrieval API
+// ─────────────────────────────────────────────────────────────────────────────
+
+const witnessScopeLocks = new Map<string, Promise<any>>();
+
+async function runWithWitnessScopeLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const currentLock = witnessScopeLocks.get(key) || Promise.resolve();
+  let release: () => void;
+  const nextLock = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  witnessScopeLocks.set(key, nextLock);
+
+  try {
+    await currentLock;
+    return await fn();
+  } finally {
+    release!();
+    if (witnessScopeLocks.get(key) === nextLock) {
+      witnessScopeLocks.delete(key);
+    }
+  }
+}
+
+// POST /api/sessions/:code/witness-clue
+router.post('/:code/witness-clue', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const code = String(req.params.code || '').toUpperCase();
+  const { session, sessionPlayer } = await resolveWitnessSession(req, code);
+  if (!session || !sessionPlayer) {
+    res.status(404).json({ error: 'Session or player not found' });
+    return;
+  }
+
+  const sessionSnapshot: any = session.snapshot;
+  const isTeamsMode = sessionSnapshot?.teamsEnabled !== undefined
+    ? Boolean(sessionSnapshot.teamsEnabled)
+    : Boolean(session.currentGame?.teamsEnabled);
+
+  if (isTeamsMode && !sessionPlayer.teamId) {
+    res.status(403).json({
+      error: 'TEAM_MEMBERSHIP_REQUIRED',
+      message: 'Players must belong to a team to access clues in team mode',
+    });
+    return;
+  }
+
+  if (session.status !== 'ROUND_ACTIVE' && session.status !== 'QUESTION_ACTIVE') {
+    res.status(400).json({ error: 'ROUND_NOT_ACTIVE', message: 'Investigation is not currently active' });
+    return;
+  }
+
+  const targetChallengeId = req.body.challengeId || session.currentChallengeId;
+  if (req.body.challengeId && session.currentChallengeId && req.body.challengeId !== session.currentChallengeId) {
+    res.status(400).json({ error: 'WRONG_ROUND', message: 'Submitted challenge ID does not match active round' });
+    return;
+  }
+
+  let liveChallenge = null;
+  if (targetChallengeId) {
+    liveChallenge = await prisma.challenge.findUnique({ where: { id: targetChallengeId } });
+  } else if (session.currentGameId) {
+    liveChallenge = await prisma.challenge.findFirst({
+      where: { gameId: session.currentGameId },
+      orderBy: { position: 'asc' },
+    });
+  }
+
+  if (!liveChallenge) {
+    res.status(404).json({ error: 'Challenge not found' });
+    return;
+  }
+
+  const challenge = getChallengeForLiveSession(session, liveChallenge);
+  if (req.body.challengeId && req.body.challengeId !== challenge.id) {
+    res.status(400).json({ error: 'WRONG_ROUND', message: 'Submitted challenge ID does not match active round' });
+    return;
+  }
+
+  // Authoritative server 90s timer lock: clues unlock 90s after round start
+  if (!session.challengeStartTime) {
+    res.status(400).json({ error: 'CLUE_LOCKED', message: 'Round timer has not started' });
+    return;
+  }
+  const elapsedSecs = (Date.now() - session.challengeStartTime.getTime()) / 1000;
+  const unlockThreshold = Number(challenge.config?.clueUnlockTimeSecs || 90);
+  if (elapsedSecs < unlockThreshold) {
+    res.status(400).json({
+      error: 'CLUE_LOCKED',
+      message: `Clues unlock ${unlockThreshold} seconds after round start`,
+      availableInSecs: Math.max(0, Math.ceil(unlockThreshold - elapsedSecs)),
+    });
+    return;
+  }
+
+  const clueLadder: Array<any> = Array.isArray(challenge.config?.clueLadder) ? challenge.config.clueLadder : [];
+  const clueIndex = Number(req.body.clueIndex);
+  if (isNaN(clueIndex) || clueIndex < 0 || clueIndex >= clueLadder.length) {
+    res.status(400).json({ error: 'INVALID_CLUE_INDEX', message: `Invalid clue index ${req.body.clueIndex}` });
+    return;
+  }
+
+  const scopeId = isTeamsMode ? sessionPlayer.teamId! : sessionPlayer.id;
+  const lockKey = `${session.id}:${challenge.id}:${scopeId}`;
+
+  await runWithWitnessScopeLock(lockKey, async () => {
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId! },
+      select: { name: true, username: true },
+    });
+    const actorName = user?.name || user?.username || 'Investigator';
+
+    let existingSub = null;
+    if (isTeamsMode) {
+      existingSub = await prisma.submission.findFirst({
+        where: {
+          sessionId: session.id,
+          challengeId: challenge.id,
+          teamId: sessionPlayer.teamId,
+          runId: session.currentRun,
+        },
+        orderBy: { submittedAt: 'desc' },
+      });
+    } else {
+      existingSub = await prisma.submission.findUnique({
+        where: {
+          sessionId_challengeId_playerId_runId: {
+            sessionId: session.id,
+            challengeId: challenge.id,
+            playerId: sessionPlayer.id,
+            runId: session.currentRun,
+          }
+        }
+      });
+    }
+
+    const meta = (existingSub?.metadata as any) || {};
+    const cluesUnlocked: Array<any> = Array.isArray(meta.cluesUnlocked) ? [...meta.cluesUnlocked] : [];
+    let totalCluePenalty = Number(meta.totalCluePenalty ?? meta.cluePenalty ?? 0);
+
+    // Idempotency: Duplicate/replayed requests return cached clue at 0 additional penalty
+    const existingClue = cluesUnlocked.find((c: any) => c.index === clueIndex);
+    if (existingClue) {
+      res.json({
+        success: true,
+        cached: true,
+        clueIndex,
+        clueText: existingClue.text || existingClue.clueText,
+        penaltyDeducted: 0,
+        totalCluePenalty,
+        unlockedBy: existingClue.unlockedBy,
+        unlockedAt: existingClue.unlockedAt,
+      });
+      return;
+    }
+
+    // Sequential tier enforcement: Clue k requires Clue k-1 to be unlocked first
+    if (clueIndex > 0) {
+      const hasPrior = cluesUnlocked.some((c: any) => c.index === clueIndex - 1);
+      if (!hasPrior) {
+        res.status(400).json({
+          error: 'PREVIOUS_CLUE_REQUIRED',
+          message: `Must unlock Clue ${clueIndex} before unlocking Clue ${clueIndex + 1}`,
+        });
+        return;
+      }
+    }
+
+    const targetClue = clueLadder[clueIndex];
+    const tierPenalty = Number(targetClue.penalty ?? ((clueIndex + 1) * 10));
+    totalCluePenalty += tierPenalty;
+
+    const unlockRecord = {
+      index: clueIndex,
+      tier: clueIndex + 1,
+      penalty: tierPenalty,
+      unlockedBy: actorName,
+      unlockedAt: Date.now(),
+      text: targetClue.text,
+    };
+    cluesUnlocked.push(unlockRecord);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.submission.upsert({
+        where: {
+          sessionId_challengeId_playerId_runId: {
+            sessionId: session.id,
+            challengeId: challenge.id,
+            playerId: sessionPlayer.id,
+            runId: session.currentRun,
+          }
+        },
+        update: {
+          metadata: {
+            ...meta,
+            cluesUnlocked,
+            totalCluePenalty,
+            cluePenalty: totalCluePenalty,
+          }
+        },
+        create: {
+          sessionId: session.id,
+          challengeId: challenge.id,
+          playerId: sessionPlayer.id,
+          runId: session.currentRun,
+          answer: '',
+          isCorrect: false,
+          score: 0,
+          responseTime: 0,
+          teamId: sessionPlayer.teamId,
+          metadata: {
+            cluesUnlocked,
+            totalCluePenalty,
+            cluePenalty: totalCluePenalty,
+          }
+        }
+      });
+
+      if (isTeamsMode && sessionPlayer.teamId) {
+        const teammates = await tx.sessionPlayer.findMany({
+          where: {
+            sessionId: session.id,
+            teamId: sessionPlayer.teamId,
+            id: { not: sessionPlayer.id },
+          }
+        });
+        for (const mate of teammates) {
+          const mateSub = await tx.submission.findUnique({
+            where: {
+              sessionId_challengeId_playerId_runId: {
+                sessionId: session.id,
+                challengeId: challenge.id,
+                playerId: mate.id,
+                runId: session.currentRun,
+              }
+            }
+          });
+          if (mateSub) {
+            const mateMeta = (mateSub.metadata as any) || {};
+            await tx.submission.update({
+              where: { id: mateSub.id },
+              data: {
+                metadata: {
+                  ...mateMeta,
+                  cluesUnlocked,
+                  totalCluePenalty,
+                  cluePenalty: totalCluePenalty,
+                }
+              }
+            });
+          }
+        }
+      }
+    });
+
+    const io = req.app.get('io');
+    if (io) {
+      const cluePayload = {
+        challengeId: challenge.id,
+        clueIndex,
+        clueText: targetClue.text,
+        penalty: tierPenalty,
+        totalCluePenalty,
+        unlockedBy: actorName,
+        unlockedAt: unlockRecord.unlockedAt,
+      };
+      if (isTeamsMode && sessionPlayer.teamId) {
+        io.to(`team:${sessionPlayer.teamId}`).emit('witness_clue_unlocked', cluePayload);
+        io.to(`session:${session.roomCode}:team:${sessionPlayer.teamId}`).emit('witness_clue_unlocked', cluePayload);
+      } else {
+        io.to(`user:${sessionPlayer.userId}`).emit('witness_clue_unlocked', cluePayload);
+        io.to(`player:${sessionPlayer.id}`).emit('witness_clue_unlocked', cluePayload);
+      }
+    }
+
+    res.json({
+      success: true,
+      clueIndex,
+      clueText: targetClue.text,
+      penaltyDeducted: tierPenalty,
+      totalCluePenalty,
+      unlockedBy: actorName,
+      unlockedAt: unlockRecord.unlockedAt,
+    });
+  });
+});
+
+// GET /api/sessions/:code/witness-clues
+router.get('/:code/witness-clues', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const code = String(req.params.code || '').toUpperCase();
+  const { session, sessionPlayer } = await resolveWitnessSession(req, code);
+  if (!session || !sessionPlayer) {
+    res.status(404).json({ error: 'Session or player not found' });
+    return;
+  }
+
+  const targetChallengeId = (req.query.challengeId as string) || session.currentChallengeId;
+  let liveChallenge = null;
+  if (targetChallengeId) {
+    liveChallenge = await prisma.challenge.findUnique({ where: { id: targetChallengeId } });
+  } else if (session.currentGameId) {
+    liveChallenge = await prisma.challenge.findFirst({
+      where: { gameId: session.currentGameId },
+      orderBy: { position: 'asc' },
+    });
+  }
+
+  if (!liveChallenge) {
+    res.status(404).json({ error: 'Challenge not found' });
+    return;
+  }
+  const challenge = getChallengeForLiveSession(session, liveChallenge);
+
+  const sessionSnapshot: any = session.snapshot;
+  const isTeamsMode = sessionSnapshot?.teamsEnabled !== undefined
+    ? Boolean(sessionSnapshot.teamsEnabled)
+    : Boolean(session.currentGame?.teamsEnabled);
+
+  let existingSub = null;
+  if (isTeamsMode && sessionPlayer.teamId) {
+    existingSub = await prisma.submission.findFirst({
+      where: {
+        sessionId: session.id,
+        challengeId: challenge.id,
+        teamId: sessionPlayer.teamId,
+        runId: session.currentRun,
+      },
+      orderBy: { submittedAt: 'desc' },
+    });
+  }
+  if (!existingSub) {
+    existingSub = await prisma.submission.findUnique({
+      where: {
+        sessionId_challengeId_playerId_runId: {
+          sessionId: session.id,
+          challengeId: challenge.id,
+          playerId: sessionPlayer.id,
+          runId: session.currentRun,
+        }
+      }
+    });
+  }
+
+  const meta = (existingSub?.metadata as any) || {};
+  res.json({
+    challengeId: challenge.id,
+    cluesUnlocked: Array.isArray(meta.cluesUnlocked) ? meta.cluesUnlocked : [],
+    totalCluePenalty: Number(meta.totalCluePenalty ?? meta.cluePenalty ?? 0),
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// THE WITNESS — Black Box Experiment Probe Handler
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function handleWitnessExperimentProbe(req: AuthRequest, res: Response): Promise<void> {
+  const code = String(req.params.code || '').toUpperCase();
+  const { session, sessionPlayer } = await resolveWitnessSession(req, code);
+  if (!session || !sessionPlayer) {
+    res.status(404).json({ error: 'Session or player not found' });
+    return;
+  }
+
+  const sessionSnapshot: any = session.snapshot;
+  const isTeamsMode = sessionSnapshot?.teamsEnabled !== undefined
+    ? Boolean(sessionSnapshot.teamsEnabled)
+    : Boolean(session.currentGame?.teamsEnabled);
+
+  if (isTeamsMode && !sessionPlayer.teamId) {
+    res.status(403).json({
+      error: 'TEAM_MEMBERSHIP_REQUIRED',
+      message: 'Players must belong to a team to conduct experiments in team mode',
+    });
+    return;
+  }
+
+  if (session.status !== 'ROUND_ACTIVE' && session.status !== 'QUESTION_ACTIVE') {
+    res.status(400).json({ error: 'ROUND_NOT_ACTIVE', message: 'Investigation is not currently active' });
+    return;
+  }
+
+  const targetChallengeId = req.body.challengeId || session.currentChallengeId;
+  if (req.body.challengeId && session.currentChallengeId && req.body.challengeId !== session.currentChallengeId) {
+    res.status(400).json({ error: 'WRONG_ROUND', message: 'Submitted challenge ID does not match active round' });
+    return;
+  }
+
+  let liveChallenge = null;
+  if (targetChallengeId) {
+    liveChallenge = await prisma.challenge.findUnique({ where: { id: targetChallengeId } });
+  } else if (session.currentGameId) {
+    liveChallenge = await prisma.challenge.findFirst({
+      where: { gameId: session.currentGameId },
+      orderBy: { position: 'asc' },
+    });
+  }
+
+  if (!liveChallenge) {
+    res.status(404).json({ error: 'Challenge not found' });
+    return;
+  }
+
+  const challenge = getChallengeForLiveSession(session, liveChallenge);
+  if (req.body.challengeId && req.body.challengeId !== challenge.id) {
+    res.status(400).json({ error: 'WRONG_ROUND', message: 'Submitted challenge ID does not match active round' });
+    return;
+  }
+
+  const config = (challenge.config || {}) as any;
+  if (config.mechanic !== 'BLACK_BOX' && !config.correctHypothesisId && !config.probeGatewayRules) {
+    res.status(400).json({ error: 'WRONG_ROUND', message: 'Experiments are only permitted in the Black Box round' });
+    return;
+  }
+
+  const probeVector = req.body.probeVector || req.body;
+  const originSubnet = String(probeVector?.originSubnet || '').toUpperCase().trim();
+  const protocol = String(probeVector?.protocol || '').toUpperCase().trim();
+  const destinationZone = String(probeVector?.destinationZone || '').toUpperCase().trim();
+  const clearanceHeader = String(probeVector?.clearanceHeader || 'NONE').toUpperCase().trim();
+
+  const validOrigins = ['VLAN-ALPHA', 'VLAN-BETA', 'VLAN-TESTING-LAB'];
+  const validProtocols = ['SSH_TUNNEL', 'GRPC_TLS', 'RAW_TCP'];
+  const validDestinations = ['VLAN-DEV-SANDBOX', 'VLAN-CORE-ADMIN'];
+  const validClearances = ['NONE', 'LEVEL_1', 'LEVEL_2', 'LEVEL_3', 'LEVEL_4'];
+
+  if (
+    !validOrigins.includes(originSubnet) ||
+    !validProtocols.includes(protocol) ||
+    !validDestinations.includes(destinationZone) ||
+    !validClearances.includes(clearanceHeader)
+  ) {
+    res.status(400).json({
+      error: 'INVALID_PROBE_VECTOR',
+      message: 'Invalid probe vector parameters. Valid fields: originSubnet, protocol, destinationZone, clearanceHeader',
+    });
+    return;
+  }
+
+  const scopeId = isTeamsMode ? sessionPlayer.teamId! : sessionPlayer.id;
+  const lockKey = `${session.id}:${challenge.id}:${scopeId}`;
+
+  await runWithWitnessScopeLock(lockKey, async () => {
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId! },
+      select: { name: true, username: true },
+    });
+    const actorName = user?.name || user?.username || 'Investigator';
+
+    let existingSub = null;
+    if (isTeamsMode) {
+      existingSub = await prisma.submission.findFirst({
+        where: {
+          sessionId: session.id,
+          challengeId: challenge.id,
+          teamId: sessionPlayer.teamId,
+          runId: session.currentRun,
+        },
+        orderBy: { submittedAt: 'desc' },
+      });
+    } else {
+      existingSub = await prisma.submission.findUnique({
+        where: {
+          sessionId_challengeId_playerId_runId: {
+            sessionId: session.id,
+            challengeId: challenge.id,
+            playerId: sessionPlayer.id,
+            runId: session.currentRun,
+          }
+        }
+      });
+    }
+
+    const meta = (existingSub?.metadata as any) || {};
+    let tokensRemaining = meta.experimentTokensRemaining !== undefined ? Number(meta.experimentTokensRemaining) : 5;
+    let tokensUsed = Number(meta.tokensUsed || 0);
+    const probeLog: Array<any> = Array.isArray(meta.probeLog) ? [...meta.probeLog] : [];
+
+    const vectorKey = `${originSubnet}:${protocol}:${destinationZone}:${clearanceHeader}`;
+
+    // Deduplication: re-running duplicate probe vector returns cached result without consuming another token
+    const cachedProbe = probeLog.find((p: any) => p.vectorKey === vectorKey);
+    if (cachedProbe) {
+      res.json({
+        success: true,
+        cached: true,
+        tokensRemaining,
+        tokensUsed,
+        verdict: cachedProbe.verdict,
+        statusCode: cachedProbe.statusCode,
+        telemetryTrace: cachedProbe.telemetryTrace,
+      });
+      return;
+    }
+
+    // Token budget enforcement: reject 6th distinct probe
+    if (tokensRemaining <= 0) {
+      res.status(400).json({
+        error: 'EXPERIMENT_BUDGET_EXHAUSTED',
+        message: 'Experiment budget exhausted: all 5 probe tokens have been used',
+        tokensRemaining: 0,
+        tokensUsed,
+      });
+      return;
+    }
+
+    const { Validator: V } = require('../engine');
+    const probeResult = V.evaluateGatewayProbe({
+      originSubnet,
+      protocol,
+      destinationZone,
+      clearanceHeader,
+    });
+
+    tokensRemaining -= 1;
+    tokensUsed += 1;
+
+    const probeEntry = {
+      vectorKey,
+      probeVector: { originSubnet, protocol, destinationZone, clearanceHeader },
+      verdict: probeResult.verdict,
+      statusCode: probeResult.statusCode,
+      telemetryTrace: probeResult.telemetryTrace,
+      probedBy: actorName,
+      timestamp: Date.now(),
+    };
+    probeLog.push(probeEntry);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.submission.upsert({
+        where: {
+          sessionId_challengeId_playerId_runId: {
+            sessionId: session.id,
+            challengeId: challenge.id,
+            playerId: sessionPlayer.id,
+            runId: session.currentRun,
+          }
+        },
+        update: {
+          metadata: {
+            ...meta,
+            experimentTokensRemaining: tokensRemaining,
+            tokensUsed,
+            probeLog,
+          }
+        },
+        create: {
+          sessionId: session.id,
+          challengeId: challenge.id,
+          playerId: sessionPlayer.id,
+          runId: session.currentRun,
+          answer: '',
+          isCorrect: false,
+          score: 0,
+          responseTime: 0,
+          teamId: sessionPlayer.teamId,
+          metadata: {
+            experimentTokensRemaining: tokensRemaining,
+            tokensUsed,
+            probeLog,
+          }
+        }
+      });
+
+      if (isTeamsMode && sessionPlayer.teamId) {
+        const teammates = await tx.sessionPlayer.findMany({
+          where: {
+            sessionId: session.id,
+            teamId: sessionPlayer.teamId,
+            id: { not: sessionPlayer.id },
+          }
+        });
+        for (const mate of teammates) {
+          const mateSub = await tx.submission.findUnique({
+            where: {
+              sessionId_challengeId_playerId_runId: {
+                sessionId: session.id,
+                challengeId: challenge.id,
+                playerId: mate.id,
+                runId: session.currentRun,
+              }
+            }
+          });
+          if (mateSub) {
+            const mateMeta = (mateSub.metadata as any) || {};
+            await tx.submission.update({
+              where: { id: mateSub.id },
+              data: {
+                metadata: {
+                  ...mateMeta,
+                  experimentTokensRemaining: tokensRemaining,
+                  tokensUsed,
+                  probeLog,
+                }
+              }
+            });
+          }
+        }
+      }
+    });
+
+    const io = req.app.get('io');
+    if (io) {
+      const eventPayload = {
+        challengeId: challenge.id,
+        tokensRemaining,
+        tokensUsed,
+        probeResult: {
+          verdict: probeResult.verdict,
+          statusCode: probeResult.statusCode,
+          telemetryTrace: probeResult.telemetryTrace,
+        },
+      };
+      if (isTeamsMode && sessionPlayer.teamId) {
+        io.to(`team:${sessionPlayer.teamId}`).emit('witness_experiment_logged', eventPayload);
+        io.to(`session:${session.roomCode}:team:${sessionPlayer.teamId}`).emit('witness_experiment_logged', eventPayload);
+      } else {
+        io.to(`user:${sessionPlayer.userId}`).emit('witness_experiment_logged', eventPayload);
+        io.to(`player:${sessionPlayer.id}`).emit('witness_experiment_logged', eventPayload);
+      }
+    }
+
+    res.json({
+      success: true,
+      tokensRemaining,
+      tokensUsed,
+      verdict: probeResult.verdict,
+      statusCode: probeResult.statusCode,
+      telemetryTrace: probeResult.telemetryTrace,
+    });
+  });
+}
+
+// POST /api/sessions/:code/witness-experiment
+router.post('/:code/witness-experiment', authenticate, handleWitnessExperimentProbe);
+
+// Scope locks for ROGUE_SCANNER to serialize concurrent probe requests within team or player scope
+const scannerScopeLocks = new Map<string, Promise<any>>();
+
+async function runWithScannerScopeLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const currentLock = scannerScopeLocks.get(key) || Promise.resolve();
+  let release: () => void;
+  const nextLock = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  scannerScopeLocks.set(key, nextLock);
+
+  try {
+    await currentLock;
+    return await fn();
+  } finally {
+    release!();
+    if (scannerScopeLocks.get(key) === nextLock) {
+      scannerScopeLocks.delete(key);
+    }
+  }
+}
+
 // POST /api/sessions/:code/scanner-probe
 router.post('/:code/scanner-probe', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   const { challengeId, actionPayload } = req.body;
@@ -2769,6 +3800,19 @@ router.post('/:code/scanner-probe', authenticate, async (req: AuthRequest, res: 
     return;
   }
 
+  const sessionSnapshot: any = session.snapshot;
+  const isTeamsMode = sessionSnapshot?.teamsEnabled !== undefined
+    ? Boolean(sessionSnapshot.teamsEnabled)
+    : Boolean(session.currentGame?.teamsEnabled);
+
+  if (isTeamsMode && !sessionPlayer.teamId) {
+    res.status(403).json({
+      error: 'TEAM_MEMBERSHIP_REQUIRED',
+      message: 'Players must belong to a team to conduct scanner investigations in team mode',
+    });
+    return;
+  }
+
   const targetChallengeId = challengeId || session.currentChallengeId;
   let challenge = null;
   if (targetChallengeId) {
@@ -2785,82 +3829,239 @@ router.post('/:code/scanner-probe', authenticate, async (req: AuthRequest, res: 
     return;
   }
 
-  const config = (challenge.config || {}) as any;
-  const actionBudget = Number(config.actionBudget || 10);
+  const scopeId = isTeamsMode ? sessionPlayer.teamId! : sessionPlayer.id;
+  const lockKey = `${session.id}:${challenge.id}:${scopeId}`;
 
-  const existingSub = await prisma.submission.findUnique({
-    where: {
-      sessionId_challengeId_playerId_runId: {
-        sessionId: session.id,
-        challengeId: challenge.id,
-        playerId: sessionPlayer.id,
-        runId: session.currentRun,
+  await runWithScannerScopeLock(lockKey, async () => {
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId! },
+      select: { name: true, username: true },
+    });
+    const actorName = user?.name || user?.username || 'Analyst';
+
+    let probeResult: any = null;
+    let updatedMeta: any = null;
+
+    try {
+      await prisma.$transaction(async (tx) => {
+        let existingSub = null;
+        if (isTeamsMode && sessionPlayer.teamId) {
+          existingSub = await tx.submission.findFirst({
+            where: {
+              sessionId: session.id,
+              challengeId: challenge.id,
+              teamId: sessionPlayer.teamId,
+              runId: session.currentRun,
+            },
+            orderBy: { submittedAt: 'desc' },
+          });
+        } else {
+          existingSub = await tx.submission.findUnique({
+            where: {
+              sessionId_challengeId_playerId_runId: {
+                sessionId: session.id,
+                challengeId: challenge.id,
+                playerId: sessionPlayer.id,
+                runId: session.currentRun,
+              }
+            }
+          });
+        }
+
+        const config = (challenge.config || {}) as any;
+        const actionBudget = Number(config.actionBudget || 10);
+        const meta = (existingSub?.metadata as any) || {};
+        const currentState = {
+          actionTokensRemaining: meta.actionTokensRemaining !== undefined ? Number(meta.actionTokensRemaining) : actionBudget,
+          tokensUsed: Number(meta.tokensUsed || 0),
+          unlockedTraces: Array.isArray(meta.unlockedTraces) ? [...meta.unlockedTraces] : [],
+          unlockedHints: Array.isArray(meta.unlockedHints) ? [...meta.unlockedHints] : [],
+          activeHypothesis: meta.activeHypothesis || null,
+          overlayHistory: Array.isArray(meta.overlayHistory) ? [...meta.overlayHistory] : [],
+          clearedFalsePositives: Array.isArray(meta.clearedFalsePositives) ? [...meta.clearedFalsePositives] : [],
+          probeLog: Array.isArray(meta.probeLog) ? [...meta.probeLog] : [],
+        };
+
+        const { Validator: V } = require('../engine');
+        probeResult = V.evaluateScannerProbe(config, currentState, { ...actionPayload, actorName });
+
+        if (!probeResult.valid) {
+          throw new Error(probeResult.error || 'Invalid scanner probe');
+        }
+
+        updatedMeta = {
+          ...meta,
+          ...probeResult.updatedState,
+          isSolved: existingSub?.isCorrect || meta.isSolved || false,
+          isAccused: meta.isAccused || false,
+        };
+
+        await tx.submission.upsert({
+          where: {
+            sessionId_challengeId_playerId_runId: {
+              sessionId: session.id,
+              challengeId: challenge.id,
+              playerId: sessionPlayer.id,
+              runId: session.currentRun,
+            }
+          },
+          update: {
+            metadata: updatedMeta,
+          },
+          create: {
+            sessionId: session.id,
+            challengeId: challenge.id,
+            playerId: sessionPlayer.id,
+            runId: session.currentRun,
+            answer: '',
+            isCorrect: false,
+            score: 0,
+            responseTime: 0,
+            teamId: sessionPlayer.teamId,
+            metadata: updatedMeta,
+          }
+        });
+
+        if (isTeamsMode && sessionPlayer.teamId) {
+          const teammates = await tx.sessionPlayer.findMany({
+            where: {
+              sessionId: session.id,
+              teamId: sessionPlayer.teamId,
+              id: { not: sessionPlayer.id },
+            }
+          });
+          for (const mate of teammates) {
+            await tx.submission.upsert({
+              where: {
+                sessionId_challengeId_playerId_runId: {
+                  sessionId: session.id,
+                  challengeId: challenge.id,
+                  playerId: mate.id,
+                  runId: session.currentRun,
+                }
+              },
+              update: {
+                metadata: updatedMeta,
+              },
+              create: {
+                sessionId: session.id,
+                challengeId: challenge.id,
+                playerId: mate.id,
+                runId: session.currentRun,
+                answer: '',
+                isCorrect: false,
+                score: 0,
+                responseTime: 0,
+                teamId: sessionPlayer.teamId,
+                metadata: updatedMeta,
+              }
+            });
+          }
+        }
+      });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message || 'Scanner probe transaction failed' });
+      return;
+    }
+
+    const config = (challenge.config || {}) as any;
+    const events = Array.isArray(config.events) ? config.events : [];
+    const falsePositiveIds = ['EVT-08', 'EVT-14', 'EVT-19'];
+    const rogueIds = ['EVT-11', 'EVT-17'];
+
+    const unlockedTraceDetails: Record<string, any> = {};
+    for (const tid of probeResult.updatedState.unlockedTraces) {
+      const evt = events.find((e: any) => String(e.id).toUpperCase() === String(tid).toUpperCase());
+      if (evt) {
+        unlockedTraceDetails[tid] = {
+          type: 'DEEP_TRACE_RESULT',
+          eventId: tid,
+          traceDetails: evt.traceDetails || {
+            processName: 'unknown-process',
+            verifiedSource: 'Standard cluster daemon',
+            notes: 'No abnormal signatures logged in kernel journal.',
+          },
+          isClearedFalsePositive: falsePositiveIds.includes(tid),
+          isRogueEvent: rogueIds.includes(tid),
+        };
       }
     }
-  });
 
-  const meta = (existingSub?.metadata as any) || {};
-  const currentState = {
-    actionTokensRemaining: meta.actionTokensRemaining !== undefined ? Number(meta.actionTokensRemaining) : actionBudget,
-    tokensUsed: Number(meta.tokensUsed || 0),
-    unlockedTraces: Array.isArray(meta.unlockedTraces) ? meta.unlockedTraces : [],
-    activeHypothesis: meta.activeHypothesis || null,
-    overlayHistory: Array.isArray(meta.overlayHistory) ? meta.overlayHistory : [],
-    clearedFalsePositives: Array.isArray(meta.clearedFalsePositives) ? meta.clearedFalsePositives : [],
-    probeLog: Array.isArray(meta.probeLog) ? meta.probeLog : [],
-  };
-
-  const { Validator: V } = require('../engine');
-  const probeResult = V.evaluateScannerProbe(config, currentState, actionPayload);
-
-  if (!probeResult.valid) {
-    res.status(400).json({ error: probeResult.error || 'Invalid scanner probe' });
-    return;
-  }
-
-  const updatedMeta = {
-    ...meta,
-    ...probeResult.updatedState,
-    isSolved: existingSub?.isCorrect || false,
-    isAccused: meta.isAccused || false,
-  };
-
-  await prisma.submission.upsert({
-    where: {
-      sessionId_challengeId_playerId_runId: {
-        sessionId: session.id,
-        challengeId: challenge.id,
-        playerId: sessionPlayer.id,
-        runId: session.currentRun,
+    const HINT_DEFINITIONS: Record<number, { title: string; hint: string }> = {
+      1: {
+        title: 'TELEMETRY TRIAGE',
+        hint: 'Normal cluster database replication and cold storage backups cause huge legitimate payload spikes (e.g. EVT-08, EVT-14). Rogue covert channels typically operate under 1 MB to evade IDS alerts.',
+      },
+      2: {
+        title: 'CADENCE CORRELATION',
+        hint: 'Automated malware beacons communicate on exact mechanical wall-clock timers. Run Pattern Overlay between events to find matching timestamps with a strict delta of exactly 600.00 seconds.',
+      },
+      3: {
+        title: 'RELAY FORENSICS',
+        hint: 'EVT-11 and EVT-17 originate from worker-08 with identical 0.24 MB micro-payloads to destination "ext-staging-relay", which is completely missing from registered baseline relays.',
+      },
+    };
+    const unlockedHintDetails: Record<number, { title: string; hint: string }> = {};
+    for (const tier of probeResult.updatedState.unlockedHints) {
+      if (HINT_DEFINITIONS[tier]) {
+        unlockedHintDetails[tier] = HINT_DEFINITIONS[tier];
       }
-    },
-    update: {
-      metadata: updatedMeta,
-    },
-    create: {
-      sessionId: session.id,
-      challengeId: challenge.id,
-      playerId: sessionPlayer.id,
-      runId: session.currentRun,
-      answer: '',
-      isCorrect: false,
-      score: 0,
-      responseTime: 0,
-      teamId: sessionPlayer.teamId,
-      metadata: updatedMeta,
     }
-  });
 
-  const io = req.app.get('io');
-  if (io) {
-    const state = await getSessionState(session.roomCode);
-    io.to(`session:${session.roomCode}`).emit('session_state_update', state);
-  }
+    let baselineData = null;
+    const hasScannedBaseline = Array.isArray(probeResult.updatedState.probeLog) &&
+      probeResult.updatedState.probeLog.some((p: any) => p.action === 'SCAN_BASELINE');
+    if (hasScannedBaseline) {
+      const baseline = config.baseline || {};
+      baselineData = {
+        type: 'BASELINE_DATA',
+        data: baseline,
+        registeredNodes: baseline.registeredNodes || [],
+        knownExternalRelays: baseline.knownExternalRelays || [],
+      };
+    }
 
-  res.json({
-    success: true,
-    actionResult: probeResult.actionResult,
-    ...probeResult.updatedState,
+    const io = req.app.get('io');
+    if (io) {
+      const teamUpdatePayload = {
+        challengeId: challenge.id,
+        actionResult: probeResult.actionResult,
+        actionTokensRemaining: probeResult.updatedState.actionTokensRemaining,
+        tokensUsed: probeResult.updatedState.tokensUsed,
+        unlockedTraces: probeResult.updatedState.unlockedTraces,
+        unlockedHints: probeResult.updatedState.unlockedHints,
+        unlockedHintDetails,
+        unlockedTraceDetails,
+        baselineData,
+        activeHypothesis: probeResult.updatedState.activeHypothesis,
+        overlayHistory: probeResult.updatedState.overlayHistory,
+        clearedFalsePositives: probeResult.updatedState.clearedFalsePositives,
+        probeLog: probeResult.updatedState.probeLog,
+        actor: {
+          id: sessionPlayer.id,
+          name: actorName,
+        },
+      };
+
+      if (isTeamsMode && sessionPlayer.teamId) {
+        io.to(`session:${session.roomCode}:team:${sessionPlayer.teamId}`).emit('scanner:team_update', teamUpdatePayload);
+      } else {
+        io.to(`user:${sessionPlayer.userId}`).emit('scanner:team_update', teamUpdatePayload);
+        io.to(`player:${sessionPlayer.id}`).emit('scanner:team_update', teamUpdatePayload);
+      }
+
+      const state = await getSessionState(session.roomCode);
+      io.to(`session:${session.roomCode}`).emit('session_state_update', state);
+    }
+
+    res.json({
+      success: true,
+      actionResult: probeResult.actionResult,
+      ...probeResult.updatedState,
+      unlockedTraceDetails,
+      unlockedHintDetails,
+      baselineData,
+    });
   });
 });
 
@@ -2871,6 +4072,11 @@ router.get('/:code/scanner-state', authenticate, async (req: AuthRequest, res: R
     res.status(404).json({ error: 'Session or player not found' });
     return;
   }
+
+  const sessionSnapshot: any = session.snapshot;
+  const isTeamsMode = sessionSnapshot?.teamsEnabled !== undefined
+    ? Boolean(sessionSnapshot.teamsEnabled)
+    : Boolean(session.currentGame?.teamsEnabled);
 
   const challengeId = (req.query.challengeId as string) || session.currentChallengeId;
   let challenge = null;
@@ -2891,16 +4097,44 @@ router.get('/:code/scanner-state', authenticate, async (req: AuthRequest, res: R
   const config = (challenge.config || {}) as any;
   const actionBudget = Number(config.actionBudget || 10);
 
-  const sub = await prisma.submission.findUnique({
-    where: {
-      sessionId_challengeId_playerId_runId: {
+  let sub = null;
+  if (isTeamsMode && sessionPlayer.teamId) {
+    const solvedTeamSub = await prisma.submission.findFirst({
+      where: {
         sessionId: session.id,
         challengeId: challenge.id,
-        playerId: sessionPlayer.id,
+        teamId: sessionPlayer.teamId,
         runId: session.currentRun,
-      }
+        isCorrect: true,
+      },
+      orderBy: { submittedAt: 'desc' },
+    });
+    if (solvedTeamSub) {
+      sub = solvedTeamSub;
+    } else {
+      sub = await prisma.submission.findFirst({
+        where: {
+          sessionId: session.id,
+          challengeId: challenge.id,
+          teamId: sessionPlayer.teamId,
+          runId: session.currentRun,
+        },
+        orderBy: { submittedAt: 'desc' },
+      });
     }
-  });
+  }
+  if (!sub) {
+    sub = await prisma.submission.findUnique({
+      where: {
+        sessionId_challengeId_playerId_runId: {
+          sessionId: session.id,
+          challengeId: challenge.id,
+          playerId: sessionPlayer.id,
+          runId: session.currentRun,
+        }
+      }
+    });
+  }
 
   const meta = (sub?.metadata as any) || {};
   const unlockedTraces = Array.isArray(meta.unlockedTraces) ? meta.unlockedTraces : [];
@@ -2938,19 +4172,46 @@ router.get('/:code/scanner-state', authenticate, async (req: AuthRequest, res: R
     };
   }
 
+  const unlockedHints: number[] = Array.isArray(meta.unlockedHints) ? meta.unlockedHints : [];
+  const HINT_DEFINITIONS: Record<number, { title: string; hint: string }> = {
+    1: {
+      title: 'TELEMETRY TRIAGE',
+      hint: 'Normal cluster database replication and cold storage backups cause huge legitimate payload spikes (e.g. EVT-08, EVT-14). Rogue covert channels typically operate under 1 MB to evade IDS alerts.',
+    },
+    2: {
+      title: 'CADENCE CORRELATION',
+      hint: 'Automated malware beacons communicate on exact mechanical wall-clock timers. Run Pattern Overlay between events to find matching timestamps with a strict delta of exactly 600.00 seconds.',
+    },
+    3: {
+      title: 'RELAY FORENSICS',
+      hint: 'EVT-11 and EVT-17 originate from worker-08 with identical 0.24 MB micro-payloads to destination "ext-staging-relay", which is completely missing from registered baseline relays.',
+    },
+  };
+  const unlockedHintDetails: Record<number, { title: string; hint: string }> = {};
+  for (const tier of unlockedHints) {
+    if (HINT_DEFINITIONS[tier]) {
+      unlockedHintDetails[tier] = HINT_DEFINITIONS[tier];
+    }
+  }
+
   res.json({
     actionTokensRemaining: meta.actionTokensRemaining !== undefined ? Number(meta.actionTokensRemaining) : actionBudget,
     tokensUsed: Number(meta.tokensUsed || 0),
     unlockedTraces,
+    unlockedHints,
+    unlockedHintDetails,
     unlockedTraceDetails,
     baselineData,
     activeHypothesis: meta.activeHypothesis || null,
     overlayHistory: Array.isArray(meta.overlayHistory) ? meta.overlayHistory : [],
     clearedFalsePositives: Array.isArray(meta.clearedFalsePositives) ? meta.clearedFalsePositives : [],
     probeLog: Array.isArray(meta.probeLog) ? meta.probeLog : [],
-    isSolved: sub?.isCorrect || false,
-    isAccused: meta.isAccused || false,
+    isSolved: Boolean(sub?.isCorrect || meta.isSolved),
+    isAccused: Boolean(sub?.isCorrect || meta.isAccused),
     score: sub?.score || 0,
+    scoreBreakdown: meta.scoreBreakdown || null,
+    isTeamMode: Boolean(isTeamsMode && sessionPlayer.teamId),
+    teamId: sessionPlayer.teamId || null,
   });
 });
 

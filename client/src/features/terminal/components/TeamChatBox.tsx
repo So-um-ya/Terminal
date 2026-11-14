@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { getSocket, connectSocket } from '../../../lib/socket';
 import api from '../../../lib/api';
-import { Terminal, Send, Minimize2, Maximize2, X, MessageSquare, Radio } from 'lucide-react';
+import { Send, Minimize2, MessageSquare } from 'lucide-react';
 import { TerminalSprite } from '../sprites/TerminalSprite';
-import { useSocketStatus } from './TerminalSystemState';
+import { useSocketStatus } from '../hooks/useSocketStatus';
 
 interface TeamChatMessage {
   id: string;
@@ -24,12 +24,12 @@ export const TeamChatBox: React.FC<TeamChatBoxProps> = ({
   isOpen,
   onClose,
   isGameMode = false,
-  roomCode
+  roomCode: _roomCode
 }) => {
   const [team, setTeam] = useState<any>(null);
   const [messages, setMessages] = useState<TeamChatMessage[]>([]);
   const [inputText, setInputText] = useState('');
-  const [onlineCount, setOnlineCount] = useState(1);
+  const [_onlineCount, setOnlineCount] = useState(1);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isMinimized, setIsMinimized] = useState(!isOpen);
   const socketStatus = useSocketStatus();
@@ -37,10 +37,17 @@ export const TeamChatBox: React.FC<TeamChatBoxProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Sync isMinimized state with isOpen prop
-  useEffect(() => {
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  if (isOpen !== prevIsOpen) {
+    setPrevIsOpen(isOpen);
     setIsMinimized(!isOpen);
     if (isOpen) {
       setUnreadCount(0);
+    }
+  }
+
+  useEffect(() => {
+    if (isOpen) {
       setTimeout(() => inputRef.current?.focus(), 150);
     }
   }, [isOpen]);
@@ -111,7 +118,7 @@ export const TeamChatBox: React.FC<TeamChatBoxProps> = ({
       }
     };
 
-    const handlePresence = (data: { handle: string; status: string }) => {
+    const handlePresence = (_data: { handle: string; status: string }) => {
       // Re-fetch team info or count if needed
     };
 
@@ -137,7 +144,7 @@ export const TeamChatBox: React.FC<TeamChatBoxProps> = ({
       socket.off('team:disbanded', handleTeamDisbanded);
       socket.off('team:chat_cleared', handleChatCleared);
     };
-  }, [team?.id, isMinimized]);
+  }, [team?.id, isMinimized, onClose]);
 
   // Auto-scroll on new messages
   useEffect(() => {

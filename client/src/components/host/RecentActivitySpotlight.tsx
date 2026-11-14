@@ -1,5 +1,5 @@
 import React from 'react';
-import { Zap, Play, Check, User, Trophy, AlertTriangle, Radio } from 'lucide-react';
+import { Play, Check, User, Trophy, AlertTriangle, Radio } from 'lucide-react';
 
 export interface ActivityItem {
   id: string;

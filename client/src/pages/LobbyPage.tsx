@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { connectSocket, disconnectSocket } from '../lib/socket';
-import type { SessionStatePayload, Player, Team } from '../types';
-import { Users, Terminal, Radio, UserCircle, Wifi, WifiOff, Shield, ChevronRight } from 'lucide-react';
+import { connectSocket } from '../lib/socket';
+import type { SessionStatePayload, Team } from '../types';
+import { Users, Radio, UserCircle, Wifi, WifiOff, Shield, ChevronRight } from 'lucide-react';
 import api from '../lib/api';
-import { TerminalStatus } from '../features/terminal/components/TerminalSystemState';
+
 
 export default function LobbyPage() {
   const { sessionCode } = useParams<{ sessionCode: string }>();
@@ -27,7 +27,7 @@ export default function LobbyPage() {
       return null;
     }
   })();
-  const player = (() => {
+  const [player] = useState(() => {
     try {
       const raw = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('terminal_player') : null)
         || (typeof localStorage !== 'undefined' ? localStorage.getItem('terminal_player') : null);
@@ -35,7 +35,7 @@ export default function LobbyPage() {
     } catch {
       return user;
     }
-  })();
+  });
   const code = sessionCode?.toUpperCase() || '';
 
   // Blinking cursor tick
@@ -135,7 +135,7 @@ export default function LobbyPage() {
       socket.off('challenge:started');
       socket.off('broadcast:created'); socket.off('team:created');
     };
-  }, [code, navigate]);
+  }, [code, navigate, player]);
 
   const gameName = state?.game.name || '...';
   const teamsEnabled = state?.game.teamsEnabled;

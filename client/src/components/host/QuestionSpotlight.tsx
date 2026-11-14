@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { Play, Lock, SkipForward, Pause, StopCircle, Trophy, Users, ShieldAlert, Sparkles, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
+import { Play, Lock, Check, SkipForward, Pause, StopCircle, Trophy, Users, Sparkles, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
 import { MOTION_TOKENS, REDUCED_MOTION_TRANSITION } from '../../styles/motion';
 
 export interface QuestionSpotlightProps {
@@ -53,7 +53,7 @@ export function QuestionSpotlight({
   totalQuestions,
   displayChallenge,
   qRemaining,
-  totalTimeLimit,
+  totalTimeLimit: _totalTimeLimit,
   timerPct,
   totalAnswers,
   totalParticipants,
@@ -244,8 +244,9 @@ export function QuestionSpotlight({
                         </span>
                       </div>
                       {isReviewRevealed && isCorrect && (
-                        <span className="px-2 py-0.5 bg-[#3fb950] text-black font-black text-[10px] uppercase shrink-0">
-                          ✓ CORRECT
+                        <span className="flex items-center gap-1 px-2 py-0.5 bg-[#3fb950] text-black font-black text-[10px] uppercase shrink-0">
+                          <Check size={11} strokeWidth={3} />
+                          CORRECT
                         </span>
                       )}
                     </div>

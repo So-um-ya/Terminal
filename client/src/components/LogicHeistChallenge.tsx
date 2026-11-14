@@ -1,5 +1,6 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import api from '../lib/api';
+import { tacticalAudio } from '../lib/tacticalAudio';
 
 /* ─── TYPES ─────────────────────────────────────────────── */
 interface Block {
@@ -196,12 +197,16 @@ function ExecutionTrace({
   isCorrect: boolean;
 }) {
   const [visibleSteps, setVisibleSteps] = useState(0);
+  const [prevSteps, setPrevSteps] = useState(steps);
+  if (steps !== prevSteps) {
+    setPrevSteps(steps);
+    setVisibleSteps(0);
+  }
 
   useEffect(() => {
-    setVisibleSteps(0);
     const interval = setInterval(() => {
       setVisibleSteps((prev) => {
-        if (prev >= steps.length + 1) {
+        if (prev >= steps.length + 2) {
           clearInterval(interval);
           return prev;
         }
@@ -381,11 +386,11 @@ function ExecutionTrace({
 }
 
 /* ─── MAIN COMPONENT ──────────────────────────────────────── */
-export default function LogicHeistChallenge({ challenge, sessionCode, onSubmitted }: Props) {
+export default function LogicHeistChallenge({ challenge, sessionCode: _sessionCode, onSubmitted }: Props) {
   const config: VaultConfig = challenge.config || {};
-  const blocks = config.blocks || [];
-  const initialState = config.initialState || {};
-  const targetState = config.targetState || {};
+  const blocks = useMemo(() => config.blocks || [], [config.blocks]);
+  const initialState = useMemo(() => config.initialState || {}, [config.initialState]);
+  const targetState = useMemo(() => config.targetState || {}, [config.targetState]);
   const maxAttempts = config.allowedAttempts || 3;
 
   const [sequence, setSequence] = useState<number[]>([]);
@@ -398,10 +403,12 @@ export default function LogicHeistChallenge({ challenge, sessionCode, onSubmitte
   const [attempts, setAttempts] = useState(0);
   const [hintsUsed, setHintsUsed] = useState(0);
   const [showHint, setShowHint] = useState(false);
-  const [dryRunActive, setDryRunActive] = useState(false);
+  const [_dryRunActive, setDryRunActive] = useState(false);
 
   // Reset when challenge changes
-  useEffect(() => {
+  const [prevChallengeId, setPrevChallengeId] = useState(challenge.id);
+  if (challenge.id !== prevChallengeId) {
+    setPrevChallengeId(challenge.id);
     setSequence([]);
     setTraceSteps(null);
     setTraceCorrect(false);
@@ -413,11 +420,14 @@ export default function LogicHeistChallenge({ challenge, sessionCode, onSubmitte
     setHintsUsed(0);
     setShowHint(false);
     setDryRunActive(false);
-  }, [challenge.id]);
+  }
 
   const addBlock = useCallback(
     (blockId: number) => {
       if (submitted) return;
+      try {
+        tacticalAudio.playClick();
+      } catch {}
       setSequence((prev) => [...prev, blockId]);
       setTraceSteps(null);
     },
@@ -564,6 +574,9 @@ export default function LogicHeistChallenge({ challenge, sessionCode, onSubmitte
   // BREACH — submit to server
   const handleBreach = useCallback(async () => {
     if (submitted || submitting || sequence.length === 0) return;
+    try {
+      tacticalAudio.playDockSnap();
+    } catch {}
     setSubmitting(true);
     setAttempts((prev) => prev + 1);
 
@@ -594,6 +607,9 @@ export default function LogicHeistChallenge({ challenge, sessionCode, onSubmitte
       }
 
       if (data.isCorrect) {
+        try {
+          tacticalAudio.playSuccess();
+        } catch {}
         setSubmitted(true);
         // Show concept reveal if vault opens
         if (config.revealText) {
@@ -609,7 +625,7 @@ export default function LogicHeistChallenge({ challenge, sessionCode, onSubmitte
     } finally {
       setSubmitting(false);
     }
-  }, [sequence, submitted, submitting, attempts, hintsUsed, config, onSubmitted]);
+  }, [sequence, submitted, submitting, attempts, hintsUsed, config.revealText, onSubmitted]);
 
   const blockMap = new Map(blocks.map((b) => [b.id, b]));
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { User, Users, CheckCircle2, Wifi, Clock, Activity, Target } from 'lucide-react';
+import { User, Users, CheckCircle2, Wifi, Clock, Target } from 'lucide-react';
 
 export interface SessionStatsSpotlightProps {
   isSpotlight: boolean;

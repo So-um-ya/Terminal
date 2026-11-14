@@ -74,9 +74,20 @@ export function isOriginAllowed(origin: string | undefined, allowedOriginsList: 
     return true;
   }
 
-  // 3. Official Vercel production & branch preview deployments for TERMINAL
+  // 3. Official Vercel production & branch preview deployments for TERMINAL and configured projects
   if (/^https:\/\/terminal-two-gilt(-[a-z0-9-]+)?\.vercel\.app$/i.test(normalized)) {
     return true;
+  }
+
+  for (const allowed of allowedOriginsList) {
+    const vercelMatch = allowed.match(/^https:\/\/([a-z0-9-]+)\.vercel\.app$/i);
+    if (vercelMatch) {
+      const slug = vercelMatch[1];
+      const previewRegex = new RegExp(`^https:\\/\\/${slug}(-[a-z0-9-]+)?\\.vercel\\.app$`, 'i');
+      if (previewRegex.test(normalized)) {
+        return true;
+      }
+    }
   }
 
   // 4. Non-production development tunnels

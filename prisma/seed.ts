@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { PLATFORM_CLUBS } from '../server/src/lib/platformClubs';
 
 const prisma = new PrismaClient();
@@ -7,85 +8,125 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('🌱 Seeding TERMINAL database...');
 
-  // Create a demo designer account
-  const password = await bcrypt.hash('terminal123', 10);
+  // 1. Seed Platform Clubs (Idempotent)
+  const clubs = PLATFORM_CLUBS;
+  for (const clubData of clubs) {
+    await prisma.club.upsert({
+      where: { slug: clubData.slug },
+      update: {
+        name: clubData.name,
+        focus: clubData.focus,
+      },
+      create: {
+        name: clubData.name,
+        slug: clubData.slug,
+        focus: clubData.focus,
+      },
+    });
+  }
+  console.log(`✅ Seeded ${clubs.length} platform club(s)`);
+
+  // 2. Ensure Root Administrator (No hard-coded fallbacks)
+  const bootstrapPassword = process.env.ADMIN_BOOTSTRAP_PASSWORD || process.env.ADMIN_PASSWORD;
+  const adminUsername = process.env.ADMIN_USERNAME || 'root';
+  const adminEmail = process.env.ADMIN_EMAIL || 'root@terminal.lan';
+
+  const existingRoot = await prisma.user.findFirst({
+    where: {
+      OR: [
+        { username: { equals: adminUsername, mode: 'insensitive' } },
+        { email: { equals: adminEmail, mode: 'insensitive' } },
+        { role: 'SUPER_ADMIN' },
+        { role: 'ADMIN' },
+      ],
+    },
+  });
+
+  if (existingRoot) {
+    // Preserve existing credentials
+    await prisma.user.update({
+      where: { id: existingRoot.id },
+      data: {
+        role: existingRoot.role === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'ADMIN',
+        approvalStatus: 'APPROVED',
+        accountStatus: 'ACTIVE',
+        name: existingRoot.name || 'Root Administrator',
+      },
+    });
+    console.log(`✅ Root administrator account verified: ${existingRoot.username}`);
+  } else if (bootstrapPassword && bootstrapPassword.trim() !== '') {
+    const rootPasswordHash = await bcrypt.hash(bootstrapPassword, 10);
+    const newRoot = await prisma.user.create({
+      data: {
+        username: adminUsername,
+        email: adminEmail,
+        passwordHash: rootPasswordHash,
+        role: 'ADMIN',
+        approvalStatus: 'APPROVED',
+        accountStatus: 'ACTIVE',
+        name: 'Root Administrator',
+        profile: {
+          create: {
+            displayName: 'Root Administrator',
+          },
+        },
+      },
+    });
+    console.log(`✅ Root administrator created: ${newRoot.username}`);
+  } else {
+    console.log(
+      'ℹ️ No administrator exists and neither ADMIN_BOOTSTRAP_PASSWORD nor ADMIN_PASSWORD is set.\n' +
+      '   Skipped administrator creation to avoid weak fallback credentials.\n' +
+      '   See docs/ADMIN_BOOTSTRAP.md to provision the initial administrator.'
+    );
+  }
+
+  // 2b. Seed Permanent Test Accounts (if configured)
+  const testAccountPassword = process.env.TEST_ACCOUNTS_INITIAL_PASSWORD || process.env.INITIAL_TEST_PASSWORD;
+  if (testAccountPassword && testAccountPassword.trim() !== '') {
+    const { provisionTestAccounts } = require('../scripts/provision-test-accounts.cjs');
+    await provisionTestAccounts({ prisma, password: testAccountPassword });
+  } else {
+    console.log(
+      'ℹ️ TEST_ACCOUNTS_INITIAL_PASSWORD not set. Permanent test accounts were not seeded.\n' +
+      '   To provision test accounts, set TEST_ACCOUNTS_INITIAL_PASSWORD or run:\n' +
+      '   npm run provision:test-accounts'
+    );
+  }
+
+  // 3. Demo Data (Gated strictly behind SEED_DEMO_DATA=true)
+  if (process.env.SEED_DEMO_DATA !== 'true') {
+    console.log('ℹ️ Demo data seeding skipped (set SEED_DEMO_DATA=true to seed demo game and accounts).');
+    return;
+  }
+
+  console.log('📦 SEED_DEMO_DATA=true detected. Seeding demo content...');
+
+  const demoPassword = process.env.DEMO_PASSWORD || crypto.randomBytes(16).toString('hex');
+  const demoPasswordHash = await bcrypt.hash(demoPassword, 10);
+
   const designer = await prisma.user.upsert({
     where: { email: 'demo@terminal.dev' },
     update: {},
     create: {
       username: 'demo_designer',
       email: 'demo@terminal.dev',
-      passwordHash: password,
-      role: 'SUPER_ADMIN', // Made SUPER_ADMIN for testing
+      passwordHash: demoPasswordHash,
+      role: 'GAME_MASTER',
+      approvalStatus: 'APPROVED',
+      accountStatus: 'ACTIVE',
+      name: 'Demo Game Master',
     },
   });
 
-  console.log(`✅ Designer created: ${designer.email}`);
-
-  // Create / ensure root administrator account
-  const rootPassword = await bcrypt.hash('Root-Soumya', 10);
-  const rootAdmin = await prisma.user.upsert({
-    where: { username: 'root' },
-    update: {
-      role: 'ADMIN',
-      approvalStatus: 'APPROVED',
-      accountStatus: 'ACTIVE',
-      name: 'Root Administrator',
-    },
-    create: {
-      username: 'root',
-      email: 'root@terminal.lan',
-      passwordHash: rootPassword,
-      role: 'ADMIN',
-      approvalStatus: 'APPROVED',
-      accountStatus: 'ACTIVE',
-      name: 'Root Administrator',
-      profile: {
-        create: {
-          displayName: 'Root Administrator',
-        },
-      },
-    },
-  });
-  console.log(`✅ Root administrator ensured: ${rootAdmin.username}`);
-
-  // Create Clubs
-  const clubs = PLATFORM_CLUBS;
-  const allowedClubs = new Set(clubs.map((club) => `${club.name}\0${club.slug}`));
-  const existingClubs = await prisma.club.findMany({ select: { id: true, name: true, slug: true } });
-  const unwantedClubIds = existingClubs
-    .filter((club) => !allowedClubs.has(`${club.name}\0${club.slug}`))
-    .map((club) => club.id);
-
-  if (unwantedClubIds.length > 0) {
-    await prisma.$transaction([
-      prisma.game.updateMany({
-        where: { clubId: { in: unwantedClubIds } },
-        data: { clubId: null },
-      }),
-      prisma.event.updateMany({
-        where: { clubId: { in: unwantedClubIds } },
-        data: { clubId: null },
-      }),
-      prisma.club.deleteMany({ where: { id: { in: unwantedClubIds } } }),
-    ]);
-    console.log(`🧹 Removed ${unwantedClubIds.length} unsupported clubs`);
+  console.log(`✅ Demo Game Master ensured: ${designer.email}`);
+  if (!process.env.DEMO_PASSWORD) {
+    console.log(`🔑 Generated ephemeral password for demo_designer: ${demoPassword}`);
   }
-
-  for (const clubData of clubs) {
-    await prisma.club.upsert({
-      where: { slug: clubData.slug },
-      update: {},
-      create: {
-        name: clubData.name,
-        slug: clubData.slug,
-        focus: clubData.focus,
-      }
-    });
-  }
-  console.log(`✅ Seeded ${clubs.length} clubs`);
 
   // Create Git Battle — Beginner game
+  const codenexClub = await prisma.club.findUnique({ where: { slug: 'codenex' } });
+
   const game = await prisma.game.upsert({
     where: { id: 'game-git-battle' },
     update: {},
@@ -96,6 +137,7 @@ async function main() {
       template: 'QUIZ',
       status: 'PUBLISHED',
       designerId: designer.id,
+      clubId: codenexClub?.id || null,
       maxPlayers: 200,
       teamsEnabled: false,
       leaderboardVisibility: 'LIVE',
@@ -107,8 +149,7 @@ async function main() {
   // Check if challenge already exists
   const existingChallenge = await prisma.challenge.findFirst({ where: { gameId: game.id } });
   if (existingChallenge) {
-    console.log('✅ Seed data already exists, skipping questions...');
-    await prisma.$disconnect();
+    console.log('✅ Demo challenges already exist, skipping question insertion.');
     return;
   }
 

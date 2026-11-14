@@ -1,16 +1,30 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import api from '../lib/api';
-import { 
-  ShieldAlert, 
-  HelpCircle, 
-  CheckCircle2, 
-  XCircle, 
-  Search, 
-  ChevronRight, 
-  Award, 
-  FileText, 
-  Clock, 
-  UserCheck, 
+import { getSocket } from '../lib/socket';
+import './witness/witness.css';
+import {
+  WitnessHUD,
+  TimeFractureView,
+  LiarProtocolView,
+  BlackBoxView,
+  ChainReactionView,
+  AccusationView,
+  type WitnessMechanic,
+  type ClueTier,
+  type ProbeLogEntry,
+  type SubmissionResponse
+} from './witness';
+import {
+  ShieldAlert,
+  HelpCircle,
+  CheckCircle2,
+  XCircle,
+  Search,
+  ChevronRight,
+  Award,
+  FileText,
+  Clock,
+  UserCheck,
   AlertTriangle,
   Sparkles
 } from 'lucide-react';
@@ -54,10 +68,351 @@ export interface WitnessConfig {
 export interface Props {
   challenge: any;
   sessionCode: string;
+  challengeStartTime?: string | Date | null;
   onSubmitted?: (result: any) => void;
 }
 
-export default function WitnessChallenge({ challenge, sessionCode, onSubmitted }: Props) {
+interface ModernWitnessChallengeProps {
+  challenge: any;
+  sessionCode: string;
+  mechanic: WitnessMechanic;
+  challengeStartTime?: string | Date | null;
+  onSubmitted?: (result: any) => void;
+}
+
+function ModernWitnessChallenge({
+  challenge,
+  sessionCode,
+  mechanic,
+  challengeStartTime,
+  onSubmitted,
+}: ModernWitnessChallengeProps) {
+  const config = challenge.config || {};
+  const [clues, setClues] = useState<ClueTier[]>(() => {
+    return Array.isArray(config.clueLadder) ? config.clueLadder : [];
+  });
+  const [totalCluePenalty, setTotalCluePenalty] = useState<number>(0);
+  const [tokensRemaining, setTokensRemaining] = useState<number>(() => {
+    return Number(config.experimentTokenBudget ?? config.actionBudget ?? 5);
+  });
+  const [tokensUsed, setTokensUsed] = useState<number>(0);
+  const [probeLog, setProbeLog] = useState<ProbeLogEntry[]>([]);
+  const [isSolved, setIsSolved] = useState<boolean>(false);
+  const [submissionResult, setSubmissionResult] = useState<SubmissionResponse | null>(null);
+  const [submissionError, setSubmissionError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  // Explicitly reset round-specific transient state whenever active challenge ID changes
+  const [prevChallengeId, setPrevChallengeId] = useState(challenge.id);
+  if (challenge.id !== prevChallengeId) {
+    setPrevChallengeId(challenge.id);
+    setIsSolved(false);
+    setSubmissionResult(null);
+    setSubmissionError(null);
+    setProbeLog([]);
+    setTokensUsed(0);
+    setTotalCluePenalty(0);
+    setClues(Array.isArray(config.clueLadder) ? config.clueLadder : []);
+    setTokensRemaining(Number(config.experimentTokenBudget ?? config.actionBudget ?? 5));
+  }
+
+  // Initial state recovery from server
+  useEffect(() => {
+    let isMounted = true;
+    async function fetchState() {
+      try {
+        const res = await api.get(`/sessions/${sessionCode}/witness-state?challengeId=${challenge.id}`);
+        const data = res.data;
+        if (!isMounted || !data) return;
+
+        if (typeof data.totalCluePenalty === 'number') {
+          setTotalCluePenalty(data.totalCluePenalty);
+        }
+        if (Array.isArray(data.cluesUnlocked)) {
+          setClues(prev => {
+            const updated = [...prev];
+            data.cluesUnlocked.forEach((unlocked: any) => {
+              const idx = unlocked.index ?? unlocked.tier;
+              if (idx !== undefined && updated[idx]) {
+                updated[idx] = {
+                  ...updated[idx],
+                  text: unlocked.text || unlocked.clueText,
+                  clueText: unlocked.text || unlocked.clueText,
+                  unlockedBy: unlocked.unlockedBy,
+                  unlockedAt: unlocked.unlockedAt,
+                };
+              }
+            });
+            return updated;
+          });
+        }
+        if (typeof data.experimentTokensRemaining === 'number') {
+          setTokensRemaining(data.experimentTokensRemaining);
+        }
+        if (typeof data.tokensUsed === 'number') {
+          setTokensUsed(data.tokensUsed);
+        }
+        if (Array.isArray(data.probeLog)) {
+          setProbeLog(data.probeLog);
+        }
+        if (data.isSolved) {
+          setIsSolved(true);
+          setSubmissionResult({
+            isCorrect: true,
+            pointsAwarded: data.score ?? challenge.points ?? 100,
+            revealText: config.revealText || 'ROUND COMPLETE',
+          });
+        } else {
+          setIsSolved(false);
+          setSubmissionResult(null);
+        }
+      } catch {
+        // Fallback to local config defaults
+      }
+    }
+    fetchState();
+    return () => {
+      isMounted = false;
+    };
+  }, [sessionCode, challenge.id, config.revealText, challenge.points]);
+
+  // Real-time socket event listeners
+  useEffect(() => {
+    const socket = getSocket();
+
+    const handleClueUnlocked = (payload: any) => {
+      if (payload.challengeId && payload.challengeId !== challenge.id) return;
+      setClues(prev => {
+        const updated = [...prev];
+        const idx = payload.clueIndex;
+        if (idx !== undefined && updated[idx]) {
+          updated[idx] = {
+            ...updated[idx],
+            text: payload.clueText,
+            clueText: payload.clueText,
+            unlockedBy: payload.unlockedBy,
+            unlockedAt: payload.unlockedAt || Date.now(),
+          };
+        }
+        return updated;
+      });
+      if (typeof payload.totalCluePenalty === 'number') {
+        setTotalCluePenalty(payload.totalCluePenalty);
+      }
+    };
+
+    const handleExperimentLogged = (payload: any) => {
+      if (payload.challengeId && payload.challengeId !== challenge.id) return;
+      if (typeof payload.tokensRemaining === 'number') {
+        setTokensRemaining(payload.tokensRemaining);
+      }
+      if (typeof payload.tokensUsed === 'number') {
+        setTokensUsed(payload.tokensUsed);
+      }
+      if (payload.probeEntry) {
+        setProbeLog(prev => {
+          const filtered = prev.filter(p => p.vectorKey !== payload.probeEntry.vectorKey);
+          return [payload.probeEntry, ...filtered];
+        });
+      }
+    };
+
+    socket.on('witness_clue_unlocked', handleClueUnlocked);
+    socket.on('witness_experiment_logged', handleExperimentLogged);
+
+    return () => {
+      socket.off('witness_clue_unlocked', handleClueUnlocked);
+      socket.off('witness_experiment_logged', handleExperimentLogged);
+    };
+  }, [challenge.id]);
+
+  // Submission handler
+  const handleSubmit = async (answerPayload: any) => {
+    if (isSubmitting || isSolved) return;
+    setIsSubmitting(true);
+    setSubmissionError(null);
+
+    try {
+      const res = await api.post(`/sessions/active/submit`, {
+        challengeId: challenge.id,
+        answer: answerPayload,
+      });
+
+      const data: SubmissionResponse = res.data;
+      setSubmissionResult(data);
+
+      if (data.isCorrect) {
+        setIsSolved(true);
+      }
+
+      if (onSubmitted) {
+        onSubmitted(data);
+      }
+    } catch (err: any) {
+      const rawMsg = err.response?.data?.message || err.response?.data?.error;
+      const errorCode = err.response?.data?.details?.error;
+      let displayMsg = rawMsg || 'Submission could not be validated';
+
+      if (errorCode === 'DUPLICATE_PILLAR_CARD') {
+        displayMsg = 'EVIDENCE CONFLICT: A single forensic card cannot be submitted to multiple pillars.';
+      } else if (rawMsg === 'WRONG_ROUND_SUBMISSION') {
+        displayMsg = 'ROUND SYNCHRONIZATION MISMATCH: Please refresh to align with active session round.';
+      }
+
+      setSubmissionError(displayMsg);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleClueUnlockedLocal = (clueData: any) => {
+    setClues(prev => {
+      const updated = [...prev];
+      const idx = clueData.clueIndex;
+      if (idx !== undefined && updated[idx]) {
+        updated[idx] = {
+          ...updated[idx],
+          text: clueData.clueText,
+          clueText: clueData.clueText,
+        };
+      }
+      return updated;
+    });
+    if (typeof clueData.totalCluePenalty === 'number') {
+      setTotalCluePenalty(clueData.totalCluePenalty);
+    }
+  };
+
+  const handleProbeExecutedLocal = (data: any) => {
+    if (typeof data.tokensRemaining === 'number') {
+      setTokensRemaining(data.tokensRemaining);
+    }
+    if (typeof data.tokensUsed === 'number') {
+      setTokensUsed(data.tokensUsed);
+    }
+    if (data.probeEntry) {
+      setProbeLog(prev => {
+        const filtered = prev.filter(p => p.vectorKey !== data.probeEntry.vectorKey);
+        return [data.probeEntry, ...filtered];
+      });
+    }
+  };
+
+  const roundNumber = Number((challenge.config?.position ?? challenge.position ?? 0)) + 1;
+
+  return (
+    <div className="w-full max-w-6xl mx-auto p-4 flex flex-col font-mono text-[var(--text-primary)]">
+      {/* AUTHORITATIVE SHARED HUD */}
+      <WitnessHUD
+        challenge={challenge}
+        sessionCode={sessionCode}
+        mechanic={mechanic}
+        roundNumber={roundNumber}
+        clues={clues}
+        totalCluePenalty={totalCluePenalty}
+        onClueUnlocked={handleClueUnlockedLocal}
+        challengeStartTime={challengeStartTime}
+        tokensRemaining={tokensRemaining}
+        tokensUsed={tokensUsed}
+        submissionResult={submissionResult}
+        submissionError={submissionError}
+        onDismissError={() => setSubmissionError(null)}
+        onResetAttempt={() => setSubmissionResult(null)}
+        isSubmitting={isSubmitting}
+      />
+
+      {/* ROUND SPECIFIC WORKSPACE */}
+      {mechanic === 'TIME_FRACTURE' && (
+        <TimeFractureView
+          challenge={challenge}
+          onSubmit={handleSubmit}
+          isSubmitting={isSubmitting}
+          disabled={isSolved}
+        />
+      )}
+
+      {mechanic === 'LIAR_PROTOCOL' && (
+        <LiarProtocolView
+          challenge={challenge}
+          onSubmit={handleSubmit}
+          isSubmitting={isSubmitting}
+          disabled={isSolved}
+        />
+      )}
+
+      {mechanic === 'BLACK_BOX' && (
+        <BlackBoxView
+          challenge={challenge}
+          sessionCode={sessionCode}
+          tokensRemaining={tokensRemaining}
+          tokensUsed={tokensUsed}
+          probeLog={probeLog}
+          onProbeExecuted={handleProbeExecutedLocal}
+          onSubmit={handleSubmit}
+          isSubmitting={isSubmitting}
+          disabled={isSolved}
+        />
+      )}
+
+      {mechanic === 'CHAIN_REACTION' && (
+        <ChainReactionView
+          challenge={challenge}
+          onSubmit={handleSubmit}
+          isSubmitting={isSubmitting}
+          disabled={isSolved}
+        />
+      )}
+
+      {mechanic === 'PERFECT_ACCUSATION' && (
+        <AccusationView
+          challenge={challenge}
+          onSubmit={handleSubmit}
+          isSubmitting={isSubmitting}
+          disabled={isSolved}
+        />
+      )}
+    </div>
+  );
+}
+
+export default function WitnessChallenge({ challenge, sessionCode, challengeStartTime, onSubmitted }: Props) {
+  const config = challenge?.config || {};
+  const mechanic: WitnessMechanic | undefined = config.mechanic || (
+    config.eventCards ? 'TIME_FRACTURE' :
+    config.statementTable ? 'LIAR_PROTOCOL' :
+    config.hypotheses ? 'BLACK_BOX' :
+    config.nodes ? 'CHAIN_REACTION' :
+    config.evidencePillars ? 'PERFECT_ACCUSATION' :
+    config.position === 0 || challenge?.position === 0 ? 'TIME_FRACTURE' :
+    config.position === 1 || challenge?.position === 1 ? 'LIAR_PROTOCOL' :
+    config.position === 2 || challenge?.position === 2 ? 'BLACK_BOX' :
+    config.position === 3 || challenge?.position === 3 ? 'CHAIN_REACTION' :
+    config.position === 4 || challenge?.position === 4 ? 'PERFECT_ACCUSATION' : undefined
+  );
+
+  if (mechanic) {
+    return (
+      <ModernWitnessChallenge
+        key={challenge.id}
+        challenge={challenge}
+        sessionCode={sessionCode}
+        mechanic={mechanic}
+        challengeStartTime={challengeStartTime}
+        onSubmitted={onSubmitted}
+      />
+    );
+  }
+
+  return (
+    <LegacyWitnessChallenge
+      challenge={challenge}
+      sessionCode={sessionCode}
+      onSubmitted={onSubmitted}
+    />
+  );
+}
+
+function LegacyWitnessChallenge({ challenge, sessionCode, onSubmitted }: Props) {
   const config: WitnessConfig = challenge.config || {};
   const suspects: Suspect[] = useMemo(() => config.suspects || [], [config.suspects]);
   const defaultBudget = config.questionBudget || 5;
@@ -75,7 +430,6 @@ export default function WitnessChallenge({ challenge, sessionCode, onSubmitted }
   const [selectedAttribute, setSelectedAttribute] = useState<string>('clearance');
   const [selectedOperator, setSelectedOperator] = useState<string>('>=');
   const [selectedValue, setSelectedValue] = useState<any>(3);
-  const [partitionPreview, setPartitionPreview] = useState<{ yesCount: number; noCount: number; yesSuspects: string[]; noSuspects: string[] } | null>(null);
 
   // Accusation modal state
   const [accuseModalOpen, setAccuseModalOpen] = useState<boolean>(false);
@@ -115,31 +469,34 @@ export default function WitnessChallenge({ challenge, sessionCode, onSubmitted }
   const [expandedSuspectId, setExpandedSuspectId] = useState<string | null>(null);
 
   // Initialize and restore state from server
-  const fetchInvestigationState = useCallback(async () => {
-    try {
-      const res = await api.get(`/sessions/${sessionCode}/witness-state?challengeId=${challenge.id}`);
-      const data = res.data;
-      if (data) {
-        setQuestionsRemaining(data.questionsRemaining ?? defaultBudget);
-        setQuestionsUsed(data.questionsUsed ?? 0);
-        setActiveSuspectIds(data.activeSuspectIds && data.activeSuspectIds.length > 0 
-          ? data.activeSuspectIds 
-          : suspects.map(s => s.id));
-        setEliminatedSuspectIds(data.eliminatedSuspectIds || []);
-        setInquiryHistory(data.inquiryHistory || []);
-        setIsSolved(Boolean(data.isSolved));
-        setShowLearningDialog(Boolean(data.isSolved));
-      }
-    } catch {
-      // Default to initial suspects
-      setActiveSuspectIds(suspects.map(s => s.id));
-      setQuestionsRemaining(defaultBudget);
-    }
-  }, [sessionCode, challenge.id, defaultBudget, suspects]);
-
   useEffect(() => {
-    fetchInvestigationState();
-  }, [fetchInvestigationState]);
+    let isMounted = true;
+    api.get(`/sessions/${sessionCode}/witness-state?challengeId=${challenge.id}`)
+      .then(res => {
+        if (!isMounted) return;
+        const data = res.data;
+        if (data) {
+          setQuestionsRemaining(data.questionsRemaining ?? defaultBudget);
+          setQuestionsUsed(data.questionsUsed ?? 0);
+          setActiveSuspectIds(data.activeSuspectIds && data.activeSuspectIds.length > 0
+            ? data.activeSuspectIds
+            : suspects.map(s => s.id));
+          setEliminatedSuspectIds(data.eliminatedSuspectIds || []);
+          setInquiryHistory(data.inquiryHistory || []);
+          setIsSolved(Boolean(data.isSolved));
+          setShowLearningDialog(Boolean(data.isSolved));
+        }
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        setActiveSuspectIds(suspects.map(s => s.id));
+        setQuestionsRemaining(defaultBudget);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [sessionCode, challenge.id, defaultBudget, suspects]);
 
   // Available attributes configuration
   const attributeDefinitions: Array<{
@@ -183,8 +540,9 @@ export default function WitnessChallenge({ challenge, sessionCode, onSubmitted }
   }, [challenge.config, suspects]);
 
   // Update selected value options when attribute changes
-  useEffect(() => {
-    const def = attributeDefinitions.find(a => a.id === selectedAttribute);
+  const handleAttributeChange = (newAttr: string) => {
+    setSelectedAttribute(newAttr);
+    const def = attributeDefinitions.find(a => a.id === newAttr);
     if (def) {
       if (!def.operators.includes(selectedOperator)) {
         setSelectedOperator(def.operators[0]);
@@ -193,13 +551,13 @@ export default function WitnessChallenge({ challenge, sessionCode, onSubmitted }
         setSelectedValue(def.values[0]);
       }
     }
-  }, [selectedAttribute, attributeDefinitions, selectedOperator, selectedValue]);
+  };
 
   // Compute question text
   const currentQuestionText = useMemo(() => {
     const attrDef = attributeDefinitions.find(a => a.id === selectedAttribute);
     const attrLabel = attrDef?.label || selectedAttribute;
-    
+
     if (selectedAttribute === 'culprit') {
       return `Is the culprit directly ${selectedValue}?`;
     }
@@ -219,11 +577,10 @@ export default function WitnessChallenge({ challenge, sessionCode, onSubmitted }
   }, [selectedAttribute, selectedOperator, selectedValue, attributeDefinitions]);
 
   // Client-side instant Partition Preview calculation
-  useEffect(() => {
+  const partitionPreview = useMemo(() => {
     const currentActive = suspects.filter(s => activeSuspectIds.includes(s.id));
     if (currentActive.length === 0) {
-      setPartitionPreview({ yesCount: 0, noCount: 0, yesSuspects: [], noSuspects: [] });
-      return;
+      return { yesCount: 0, noCount: 0, yesSuspects: [], noSuspects: [] };
     }
 
     const yesSuspects: string[] = [];
@@ -262,12 +619,12 @@ export default function WitnessChallenge({ challenge, sessionCode, onSubmitted }
       }
     }
 
-    setPartitionPreview({
+    return {
       yesCount: yesSuspects.length,
       noCount: noSuspects.length,
       yesSuspects,
       noSuspects,
-    });
+    };
   }, [suspects, activeSuspectIds, selectedAttribute, selectedOperator, selectedValue]);
 
   // Dispatch Question
@@ -350,7 +707,7 @@ export default function WitnessChallenge({ challenge, sessionCode, onSubmitted }
 
   return (
     <div className="w-full max-w-6xl mx-auto p-4 flex flex-col gap-6 font-mono text-[var(--text-primary)]">
-      
+
       {/* ─── CASE HEADER BANNER ─── */}
       <div className="bg-[rgba(20,24,32,0.95)] border-2 border-[var(--border-subtle)] rounded-xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-xl">
         <div className="flex items-center gap-3">
@@ -379,8 +736,8 @@ export default function WitnessChallenge({ challenge, sessionCode, onSubmitted }
           </button>
 
           <div className={`px-4 py-2 rounded-lg border-2 flex items-center gap-3 ${
-            questionsRemaining <= 1 
-              ? 'bg-[rgba(248,81,73,0.15)] border-[var(--error)] text-[var(--error)] animate-pulse' 
+            questionsRemaining <= 1
+              ? 'bg-[rgba(248,81,73,0.15)] border-[var(--error)] text-[var(--error)] animate-pulse'
               : 'bg-[rgba(0,255,204,0.08)] border-[var(--accent-primary)] text-[var(--accent-primary)]'
           }`}>
             <Clock size={20} />
@@ -445,7 +802,7 @@ export default function WitnessChallenge({ challenge, sessionCode, onSubmitted }
 
       {/* ─── MAIN TWO-COLUMN SPLIT: QUESTION BUILDER + EVIDENCE BOARD ─── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        
+
         {/* LEFT COLUMN: QUESTION BUILDER (5 COLS) */}
         <div className="lg:col-span-5 flex flex-col gap-5">
           <div className="bg-[rgba(20,24,32,0.9)] border-2 border-[var(--border-subtle)] rounded-xl p-5 shadow-lg flex flex-col gap-4">
@@ -463,7 +820,7 @@ export default function WitnessChallenge({ challenge, sessionCode, onSubmitted }
               </label>
               <select
                 value={selectedAttribute}
-                onChange={e => setSelectedAttribute(e.target.value)}
+                onChange={e => handleAttributeChange(e.target.value)}
                 disabled={questionsRemaining <= 0 || isSolved}
                 className="w-full bg-[rgba(10,12,18,0.9)] border border-[var(--border-subtle)] rounded-lg p-2.5 text-sm font-mono text-[var(--text-primary)] focus:border-[var(--accent-primary)] outline-none"
               >
@@ -583,8 +940,8 @@ export default function WitnessChallenge({ challenge, sessionCode, onSubmitted }
           {/* Latest Witness Response Teletype */}
           {lastResponse && (
             <div className={`p-4 rounded-xl border-2 flex flex-col gap-2 ${
-              lastResponse.verdict 
-                ? 'bg-[rgba(63,185,80,0.08)] border-[var(--success)]' 
+              lastResponse.verdict
+                ? 'bg-[rgba(63,185,80,0.08)] border-[var(--success)]'
                 : 'bg-[rgba(248,81,73,0.08)] border-[var(--error)]'
             }`}>
               <div className="flex items-center justify-between text-xs font-bold tracking-wider uppercase">
@@ -710,8 +1067,8 @@ export default function WitnessChallenge({ challenge, sessionCode, onSubmitted }
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="font-bold text-white">#{idx + 1}: "{item.questionText}"</span>
                       <span className={`px-2 py-0.5 rounded font-black text-[10px] ${
-                        item.verdict 
-                          ? 'bg-[rgba(63,185,80,0.2)] text-[var(--success)]' 
+                        item.verdict
+                          ? 'bg-[rgba(63,185,80,0.2)] text-[var(--success)]'
                           : 'bg-[rgba(248,81,73,0.2)] text-[var(--error)]'
                       }`}>
                         {item.verdict ? 'YES' : 'NO'}
@@ -733,7 +1090,7 @@ export default function WitnessChallenge({ challenge, sessionCode, onSubmitted }
       {showOnboarding && (
         <div className="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-4">
           <div className="bg-[rgba(18,22,30,0.98)] border-2 border-[var(--accent-primary)] rounded-2xl p-6 max-w-xl w-full shadow-[0_0_40px_rgba(0,255,204,0.3)] flex flex-col gap-5 font-mono animate-fade-in text-[var(--text-primary)]">
-            
+
             {/* Modal Header */}
             <div className="flex justify-between items-center border-b border-[var(--border-subtle)] pb-3">
               <div className="flex items-center gap-2.5">
@@ -762,8 +1119,8 @@ export default function WitnessChallenge({ challenge, sessionCode, onSubmitted }
               <button
                 onClick={() => setOnboardingStep(1)}
                 className={`py-1.5 px-2 rounded border transition-all ${
-                  onboardingStep === 1 
-                    ? 'border-[var(--accent-primary)] bg-[rgba(0,255,204,0.15)] text-[var(--accent-primary)]' 
+                  onboardingStep === 1
+                    ? 'border-[var(--accent-primary)] bg-[rgba(0,255,204,0.15)] text-[var(--accent-primary)]'
                     : 'border-[var(--border-subtle)] text-gray-500 hover:text-gray-300'
                 }`}
               >
@@ -772,8 +1129,8 @@ export default function WitnessChallenge({ challenge, sessionCode, onSubmitted }
               <button
                 onClick={() => setOnboardingStep(2)}
                 className={`py-1.5 px-2 rounded border transition-all ${
-                  onboardingStep === 2 
-                    ? 'border-[var(--accent-primary)] bg-[rgba(0,255,204,0.15)] text-[var(--accent-primary)]' 
+                  onboardingStep === 2
+                    ? 'border-[var(--accent-primary)] bg-[rgba(0,255,204,0.15)] text-[var(--accent-primary)]'
                     : 'border-[var(--border-subtle)] text-gray-500 hover:text-gray-300'
                 }`}
               >
@@ -782,8 +1139,8 @@ export default function WitnessChallenge({ challenge, sessionCode, onSubmitted }
               <button
                 onClick={() => setOnboardingStep(3)}
                 className={`py-1.5 px-2 rounded border transition-all ${
-                  onboardingStep === 3 
-                    ? 'border-[var(--accent-primary)] bg-[rgba(0,255,204,0.15)] text-[var(--accent-primary)]' 
+                  onboardingStep === 3
+                    ? 'border-[var(--accent-primary)] bg-[rgba(0,255,204,0.15)] text-[var(--accent-primary)]'
                     : 'border-[var(--border-subtle)] text-gray-500 hover:text-gray-300'
                 }`}
               >
@@ -901,7 +1258,7 @@ export default function WitnessChallenge({ challenge, sessionCode, onSubmitted }
                 <ShieldAlert size={20} className="text-[var(--accent-primary)]" />
                 Issue Formal Accusation Warrant
               </div>
-              <button 
+              <button
                 onClick={() => setAccuseModalOpen(false)}
                 className="text-gray-400 hover:text-white text-lg font-bold"
               >
@@ -988,7 +1345,7 @@ export default function WitnessChallenge({ challenge, sessionCode, onSubmitted }
               <p>
                 You successfully uncovered the culprit in <strong className="text-white">{questionsUsed} questions</strong> with <strong className="text-[var(--success)]">{questionsRemaining} query tokens</strong> in reserve!
               </p>
-              
+
               <div className="bg-[rgba(0,0,0,0.5)] border border-[rgba(255,255,255,0.1)] rounded-xl p-4 text-xs flex flex-col gap-2">
                 <div className="font-bold text-[var(--accent-primary)] uppercase">
                   The Key Forensic Insight:

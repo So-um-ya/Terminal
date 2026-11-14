@@ -92,6 +92,7 @@ export function validateQuestionTypeSemantics(
 
 import { checkGameAuthorization, checkClubAuthorization } from '../utils/authorization';
 import { preflightGameForHosting } from '../services/sessionLifecycle';
+import { registry, isTemplatePlayable } from '../engine';
 
 // Helper to verify access
 async function verifyGameAccess(gameId: string, userId: string, res: Response, includeChallenges: boolean = false) {
@@ -217,6 +218,158 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response): Promise<
     },
   });
   res.status(201).json({ game });
+});
+
+// GET /api/games/templates — list all registered game templates with capabilities and playable status
+router.get('/templates', authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
+  const templates = registry.getAllTemplates().map(t => ({
+    id: t.id,
+    name: t.name,
+    description: t.description,
+    category: t.category,
+    version: t.version,
+    status: t.status,
+    isPlayable: isTemplatePlayable(t.id),
+    isComingSoon: !isTemplatePlayable(t.id),
+    capabilities: t.capabilities,
+  }));
+  res.json({ templates });
+});
+
+// GET /api/games/builtin — list the 8 developer-built game experiences with canonical game records for hosting
+router.get('/builtin', authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
+  const BUILTIN_DEFINITIONS = [
+    {
+      template: 'THE_WITNESS',
+      title: 'THE WITNESS',
+      subtitle: 'Forensic Murder Mystery & Black-Box Deduction',
+      category: 'FORENSICS',
+      accentColor: '#a855f7',
+      shortDescription: 'Investigate a complex conspiracy across suspects, timelines, contradictions, and black-box interrogations.',
+      rules: 'Examine suspect dossiers, analyze temporal logs, probe the gateway vector, identify contradictions, and submit a final flawless accusation.',
+      playerMode: 'SOLO / SQUAD (UP TO 4)',
+      duration: '15-20 MIN',
+      status: 'PLAYABLE' as const,
+    },
+    {
+      template: 'ROGUE_SCANNER',
+      title: 'ROGUE SCANNER',
+      subtitle: 'Cybersecurity Telemetry Anomaly Forensics',
+      category: 'CYBERSECURITY',
+      accentColor: '#10b981',
+      shortDescription: 'Investigate cluster telemetry logs to identify periodic automated beacons and covert data egress channels.',
+      rules: 'Profile network protocols, avoid benign operational false positives, detect periodic cadences, and pinpoint the rogue beacon within the action budget.',
+      playerMode: 'SOLO / SQUAD (UP TO 4)',
+      duration: '10-15 MIN',
+      status: 'PLAYABLE' as const,
+    },
+    {
+      template: 'SIGNAL_ROUTER',
+      title: 'SIGNAL ROUTER',
+      subtitle: 'Network Graph Flow & Congestion Optimization',
+      category: 'NETWORKS',
+      accentColor: '#06b6d4',
+      shortDescription: 'Dynamic routing simulation solving packet congestion, latency constraints, and link capacity failures.',
+      rules: 'Inspect network topology, route packets efficiently without overloading link capacity, meet SLA requirements, and adapt to live link cutoffs.',
+      playerMode: 'SOLO / SQUAD (UP TO 4)',
+      duration: '10-15 MIN',
+      status: 'PLAYABLE' as const,
+    },
+    {
+      template: 'SILENT_MISSION',
+      title: 'SILENT MISSION',
+      subtitle: 'Autonomous Tactical Mission Planning',
+      category: 'TACTICAL',
+      accentColor: '#f97316',
+      shortDescription: 'Plan and execute covert missions under strict battery limits, step constraints, and causal node dependencies.',
+      rules: 'Select energy-efficient actions, satisfy environmental constraints, trigger causal mission objectives, and dock safely before battery depletion.',
+      playerMode: 'SOLO / SQUAD (UP TO 4)',
+      duration: '10-15 MIN',
+      status: 'PLAYABLE' as const,
+    },
+    {
+      template: 'LOGIC_HEIST',
+      title: 'LOGIC HEIST',
+      subtitle: 'Visual Logic Construction & Algorithm Sequencing',
+      category: 'LOGIC',
+      accentColor: '#3b82f6',
+      shortDescription: 'Construct algorithmic logic gates, sequence condition blocks, and navigate state transitions to crack security vaults.',
+      rules: 'Assemble functional logic blocks, trace algorithmic dataflow, satisfy invariant assertions, and trigger vault unlock sequences.',
+      playerMode: 'SOLO / SQUAD (UP TO 4)',
+      duration: '10-15 MIN',
+      status: 'PLAYABLE' as const,
+    },
+    {
+      template: 'THE_THRESHOLD',
+      title: 'THE THRESHOLD',
+      subtitle: 'Continuous Decision & ROC Matrix Calibration',
+      category: 'AI & DATA',
+      accentColor: '#ec4899',
+      shortDescription: 'Fine-tune decision classification thresholds, balance precision vs recall, and mitigate distribution drift.',
+      rules: 'Calibrate sensitivity thresholds against live signal distributions, balance false-positive vs false-negative penalties, and maximize F1 accuracy.',
+      playerMode: 'SOLO / SQUAD (UP TO 4)',
+      duration: '10-15 MIN',
+      status: 'PLAYABLE' as const,
+    },
+    {
+      template: 'BUG_HUNT',
+      title: 'BUG HUNT',
+      subtitle: 'Dead Code: Failure Diagnosis & Bug Patching',
+      category: 'CODE AUDIT',
+      accentColor: '#eab308',
+      shortDescription: 'Analyze malfunctioning software components, examine failing test assertions, and submit surgical bug fixes.',
+      rules: 'Inspect broken source modules, identify logical flaws or off-by-one errors, diagnose stack traces, and verify patches pass all test suites.',
+      playerMode: 'SOLO / SQUAD (UP TO 4)',
+      duration: '10-15 MIN',
+      status: 'PLAYABLE' as const,
+    },
+    {
+      template: 'DATA_HUNT',
+      title: 'DATA HUNT',
+      subtitle: 'Story Investigation & Telemetry Exploration',
+      category: 'DATA SCIENCE',
+      accentColor: '#8b5cf6',
+      shortDescription: 'Explore relational datasets, query hidden evidence, and uncover critical conclusions through data filtration.',
+      rules: 'Formulate database filters, trace relational keys across tables, synthesize evidence, and confirm forensic hypotheses.',
+      playerMode: 'SOLO / SQUAD (UP TO 4)',
+      duration: '10-15 MIN',
+      status: 'PLAYABLE' as const,
+    },
+  ];
+
+  // Look up published game records for each built-in template
+  const results = await Promise.all(
+    BUILTIN_DEFINITIONS.map(async (def) => {
+      const gameRecord = await prisma.game.findFirst({
+        where: {
+          template: def.template as any,
+          status: 'PUBLISHED',
+        },
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          maxPlayers: true,
+          teamsEnabled: true,
+          maxTeamSize: true,
+          updatedAt: true,
+        },
+        orderBy: { updatedAt: 'desc' },
+      });
+
+      return {
+        ...def,
+        gameId: gameRecord?.id || null,
+        recordName: gameRecord?.name || def.title,
+        isConfiguredInDb: Boolean(gameRecord?.id),
+        teamsEnabled: gameRecord?.teamsEnabled ?? true,
+        maxPlayers: gameRecord?.maxPlayers ?? 200,
+        maxTeamSize: gameRecord?.maxTeamSize ?? 4,
+      };
+    })
+  );
+
+  res.json({ builtinGames: results });
 });
 
 // GET /api/games/:id
@@ -469,6 +622,52 @@ router.delete('/:id', authenticate, async (req: AuthRequest, res: Response): Pro
   } catch (error: any) {
     console.error('[DELETE /api/games/:id]', error);
     res.status(500).json({ error: 'Internal server error during game deletion' });
+  }
+});
+
+// POST /api/games/:id/duplicate — Clone a game and its challenges
+router.post('/:id/duplicate', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  const game = await verifyGameAccess(req.params.id as string, req.userId!, res, true);
+  if (!game) return;
+
+  try {
+    const duplicated = await prisma.game.create({
+      data: {
+        name: `${game.name} (Copy)`,
+        description: game.description,
+        template: game.template,
+        clubId: game.clubId,
+        designerId: req.userId!,
+        teamsEnabled: game.teamsEnabled,
+        maxPlayers: game.maxPlayers,
+        maxTeamSize: game.maxTeamSize,
+        allowLateJoin: game.allowLateJoin,
+        leaderboardVisibility: game.leaderboardVisibility,
+        allowAnswerChange: game.allowAnswerChange,
+        negativeMarking: game.negativeMarking,
+        speedBonus: game.speedBonus,
+        config: game.config as any,
+        status: 'DRAFT',
+        challenges: {
+          create: (game.challenges || []).map(c => ({
+            position: c.position,
+            type: c.type,
+            prompt: c.prompt,
+            config: c.config as any,
+            points: c.points,
+            timeLimit: c.timeLimit,
+          })),
+        },
+      },
+      include: {
+        _count: { select: { challenges: true } },
+      },
+    });
+
+    res.status(201).json({ game: duplicated });
+  } catch (err: any) {
+    console.error('[POST /api/games/:id/duplicate]', err);
+    res.status(500).json({ error: 'Failed to duplicate game scenario' });
   }
 });
 

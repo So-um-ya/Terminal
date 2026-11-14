@@ -1,7 +1,7 @@
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
-// The 5 explicitly retained accounts
+// The explicitly retained accounts
 const RETAINED_ACCOUNTS = {
   root: {
     id: 'cmus48lhg00001e4apdypdrsc',
@@ -33,6 +33,22 @@ const RETAINED_ACCOUNTS = {
     email: 'codenex.gm@terminal.dev',
     role: 'GAME_MASTER',
   },
+  // Permanent protected test identities
+  terminal_admin: {
+    username: 'terminal.admin',
+    email: 'terminal.admin@terminal.dev',
+    role: 'ADMIN',
+  },
+  terminal_gm: {
+    username: 'terminal.gamemaster',
+    email: 'terminal.gamemaster@terminal.dev',
+    role: 'GAME_MASTER',
+  },
+  terminal_student: {
+    username: 'terminal.student',
+    email: 'terminal.student@terminal.dev',
+    role: 'PLAYER',
+  },
 };
 
 // Known core/real non-test accounts that must also NOT be deleted
@@ -42,6 +58,10 @@ const SYSTEM_CORE_USERNAMES = [
   'hero',          // Real GM
   'soumya',        // Student account (1RV21CS042)
   'rohan',         // Student account (1RV21CS089)
+  // Protected permanent test accounts
+  'terminal.admin',
+  'terminal.gamemaster',
+  'terminal.student',
 ];
 
 // Verified automated test naming patterns
@@ -82,9 +102,13 @@ const AUTOMATED_TEST_PATTERNS = [
 ];
 
 function isAutomatedTestUser(user) {
+  const username = (user.username || '').toLowerCase();
+  const email = (user.email || '').toLowerCase();
+
   // Never match retained or core system users
-  if (SYSTEM_CORE_USERNAMES.includes(user.username)) return false;
-  if (Object.values(RETAINED_ACCOUNTS).some(r => r.id === user.id || r.username === user.username)) return false;
+  if (SYSTEM_CORE_USERNAMES.includes(username)) return false;
+  if (username.startsWith('terminal.') || email.startsWith('terminal.')) return false;
+  if (Object.values(RETAINED_ACCOUNTS).some(r => r.id === user.id || r.username.toLowerCase() === username)) return false;
 
   for (const pattern of AUTOMATED_TEST_PATTERNS) {
     if (pattern.test(user.username) || pattern.test(user.email)) {

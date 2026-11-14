@@ -1,37 +1,57 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { io, Socket } from 'socket.io-client';
+import { io } from 'socket.io-client';
 import { QRCodeSVG } from 'qrcode.react';
 import { StagePanel, Countdown } from '../components/ui/Stage';
+import {
+  Bug,
+  Trophy,
+  Radio,
+  Search,
+  Zap,
+  Check,
+  X,
+  Globe,
+  Repeat,
+  GitBranch,
+  FileText,
+  Lightbulb,
+  Maximize2,
+  Clock,
+  Terminal,
+  ArrowRight,
+  Sliders,
+} from 'lucide-react';
+import { StageTelemetryVisualizer, ScannerDebriefView } from '../components/scanner';
+import { StageDataHuntVisualizer } from '../components/datahunt/StageDataHuntVisualizer';
+
 
 const StageTimer = ({ startTime, timeLimit }: { startTime: any, timeLimit?: number }) => {
   const [timeLeft, setTimeLeft] = useState('--:--');
-  
+
   useEffect(() => {
-    if (!startTime || !timeLimit) {
-      setTimeLeft('--:--');
-      return;
-    }
-    
+    if (!startTime || !timeLimit) { return; }
+
     const tick = () => {
       const elapsed = (Date.now() - new Date(startTime).getTime()) / 1000;
       const remaining = Math.max(0, Math.ceil(timeLimit - elapsed));
       setTimeLeft(remaining.toString().padStart(2, '0'));
     };
-    
+
     tick();
     const iv = setInterval(tick, 100);
     return () => clearInterval(iv);
   }, [startTime, timeLimit]);
 
-  return <>{timeLeft}</>;
+  const displayTime = (!startTime || !timeLimit) ? '--:--' : timeLeft;
+  return <span className="tabular-nums font-mono">{displayTime}</span>;
 };
 
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_API_URL || 'http://localhost:3001';
+import { SOCKET_URL } from '../lib/socket';
 
 export default function StagePage() {
   const { sessionCode } = useParams<{ sessionCode: string }>();
-  const [socket, setSocket] = useState<Socket | null>(null);
+
   const [sessionData, setSessionData] = useState<any>(null);
   const [connected, setConnected] = useState(false);
   const [stageViewTab, setStageViewTab] = useState<'REVIEW' | 'LEADERBOARD'>('REVIEW');
@@ -56,7 +76,7 @@ export default function StagePage() {
       setSessionData(data);
     });
 
-    setSocket(newSocket);
+
 
     return () => {
       newSocket.disconnect();
@@ -96,7 +116,7 @@ export default function StagePage() {
       <h1 className="text-3xl sm:text-5xl md:text-7xl lg:text-8xl font-black mb-6 sm:mb-12 uppercase drop-shadow-[0_0_15px_rgba(0,255,204,0.4)] break-words max-w-full">
         {event.name}
       </h1>
-      
+
       <StagePanel className="w-full max-w-4xl mx-auto flex flex-col md:flex-row items-center gap-6 sm:gap-12 md:gap-16 justify-between text-left">
         <div className="flex flex-col gap-3 sm:gap-6 min-w-0 w-full md:w-auto">
           <div className="text-xs sm:text-lg md:text-2xl text-[var(--text-secondary)] font-mono uppercase tracking-widest">ROOM CODE</div>
@@ -154,10 +174,10 @@ export default function StagePage() {
   const renderQuestion = () => {
     if (currentGame?.template === 'CHAIN_REACTION' || currentGame?.template === 'DATA_HUNT') {
       const challenges = currentGame?.challenges || [];
-      const totalChallenges = challenges.length;
+      const _totalChallenges = challenges.length;
       const entities = Object.keys(sessionData.chainProgress || {});
       const totalEntities = Math.max(entities.length, sessionData.teamCount || sessionData.playerCount);
-      
+
       const advancedEntities = entities.filter(e => sessionData.chainProgress[e] !== challenges[0]?.id).length;
       const solvingEntities = totalEntities - advancedEntities;
       const completedEntities = entities.filter(e => sessionData.chainProgress[e] === 'COMPLETED').length;
@@ -169,7 +189,7 @@ export default function StagePage() {
             <h1 className="text-2xl sm:text-4xl md:text-6xl lg:text-7xl font-black mb-4 sm:mb-8 tracking-widest text-[var(--text-muted)]">
               {currentGame?.template === 'DATA_HUNT' ? 'STORY INVESTIGATION' : 'CHAIN PROGRESSION'}
             </h1>
-            
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-8 md:gap-12 mt-6 sm:mt-12">
               <div className="bg-[rgba(63,185,80,0.1)] border-2 border-[var(--success)] p-4 sm:p-8 md:p-12 shadow-[0_0_20px_rgba(63,185,80,0.2)]">
                 <div className="text-[clamp(3.5rem,8vw,9rem)] leading-none font-black font-mono text-[var(--success)] drop-shadow-[0_0_15px_rgba(63,185,80,0.5)]">
@@ -204,7 +224,7 @@ export default function StagePage() {
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 sm:mb-8 border-b-2 border-[var(--border-subtle)] pb-4 sm:pb-6">
             <div className="text-left min-w-0">
               <div className="text-2xl sm:text-4xl md:text-5xl font-black text-[var(--warning)] uppercase tracking-wider flex items-center gap-2 sm:gap-4 truncate">
-                <span>🐛</span> {currentGame?.name || 'DEAD CODE: THE BUG HUNT'}
+                <Bug size={32} className="text-[var(--warning)] shrink-0" /> <span>{currentGame?.name || 'DEAD CODE: THE BUG HUNT'}</span>
               </div>
               <div className="text-xs sm:text-base md:text-2xl text-[var(--text-muted)] font-mono tracking-[0.2em] sm:tracking-[0.25em] mt-1">
                 SYSTEM INVESTIGATION UNIT · ACTIVE INCIDENT
@@ -212,7 +232,7 @@ export default function StagePage() {
             </div>
             {session.challengeStartTime && currentCase?.timeLimit && (
               <div className="text-2xl sm:text-4xl md:text-5xl font-black font-mono text-[var(--warning)] drop-shadow-[0_0_15px_rgba(255,180,0,0.5)] shrink-0">
-                ⏱ <StageTimer startTime={session.challengeStartTime} timeLimit={currentCase.timeLimit} />
+                <span className="flex items-center gap-2 shrink-0"><Clock size={28} className="text-[var(--warning)] shrink-0" /><StageTimer startTime={session.challengeStartTime} timeLimit={currentCase.timeLimit} /></span>
               </div>
             )}
           </div>
@@ -281,7 +301,7 @@ export default function StagePage() {
             <div className="lg:col-span-4 w-full min-w-0">
               <StagePanel>
                 <div className="text-lg sm:text-2xl font-black font-mono text-[var(--accent-primary)] tracking-widest uppercase mb-4 sm:mb-6 flex items-center justify-between">
-                  <span>🏆 TOP SQUASHERS</span>
+                  <span className="flex items-center gap-2"><Trophy size={18} className="text-[var(--accent-primary)] shrink-0" /><span>TOP SQUASHERS</span></span>
                   <span className="text-xs sm:text-sm text-[var(--text-muted)]">SCORE</span>
                 </div>
                 <div className="flex flex-col gap-2 sm:gap-3">
@@ -306,174 +326,20 @@ export default function StagePage() {
     }
 
     if (currentGame?.template === 'ROGUE_SCANNER') {
-      const challenges = currentGame?.challenges || [];
-      const currentChal = challenges.find((c: any) => c.id === session.currentChallengeId) || challenges[0];
-      const chalConfig = currentChal?.config || {};
-      const events = chalConfig.events || [];
-      const sp = sessionData.scannerProgress || {
-        scenarioTitle: chalConfig.scenarioTitle || currentChal?.prompt || 'ROGUE SCANNER TELEMETRY',
-        missionBrief: chalConfig.missionBrief,
-        totalEvents: events.length || 22,
-        totalAnalysts: sessionData.playerCount || 1,
-        solvedCount: 0,
-        clearedFalsePositivesCount: 0,
-        recentProbes: [],
-        activeAnalysts: [],
-      };
-      const lb = sessionData.leaderboard || [];
-
       return (
-        <div className="w-full max-w-[95vw] mx-auto text-center font-mono px-2">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 sm:mb-8 border-b-2 border-[var(--border-subtle)] pb-4 sm:pb-6">
-            <div className="text-left min-w-0">
-              <div className="text-2xl sm:text-4xl md:text-5xl font-black text-[var(--accent-primary)] uppercase tracking-wider flex items-center gap-2 sm:gap-4 truncate">
-                <span>📡</span> {currentGame?.name || 'ROGUE SCANNER'}
-              </div>
-              <div className="text-xs sm:text-base md:text-xl text-[var(--text-muted)] tracking-[0.2em] sm:tracking-[0.25em] mt-1 uppercase">
-                CODENEX TELEMETRY CLUSTER • MULTI-VARIABLE CORRELATION FORENSICS
-              </div>
-            </div>
-            {session.challengeStartTime && currentChal?.timeLimit && (
-              <div className="text-2xl sm:text-4xl md:text-5xl font-black text-[var(--warning)] drop-shadow-[0_0_15px_rgba(255,180,0,0.5)] shrink-0">
-                ⏱ <StageTimer startTime={session.challengeStartTime} timeLimit={currentChal.timeLimit} />
-              </div>
-            )}
-          </div>
+        <StageTelemetryVisualizer
+          sessionData={sessionData}
+          connected={connected}
+        />
+      );
+    }
 
-          {/* Scenario Banner */}
-          <div className="mb-6 sm:mb-10 p-4 sm:p-6 bg-[rgba(0,255,204,0.06)] border-2 border-[var(--accent-primary)] inline-block shadow-[0_0_25px_rgba(0,255,204,0.15)] text-left max-w-5xl w-full">
-            <div className="text-xs sm:text-sm font-bold text-[var(--accent-primary)] uppercase tracking-widest mb-1">
-              SCENARIO: {sp.scenarioTitle}
-            </div>
-            {sp.missionBrief && (
-              <div className="text-sm sm:text-lg md:text-xl text-[var(--text-primary)] leading-relaxed">
-                {sp.missionBrief}
-              </div>
-            )}
-          </div>
-
-          {/* Grid Layout */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-            {/* Left 8 cols: Investigation Metrics & Recent Probes */}
-            <div className="lg:col-span-8 flex flex-col gap-6 w-full min-w-0">
-              <StagePanel>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
-                  {/* Total Events */}
-                  <div className="bg-[rgba(255,255,255,0.04)] border-2 border-[var(--border-subtle)] p-4 sm:p-6 shadow-md min-w-0">
-                    <div className="text-2xl sm:text-4xl lg:text-[clamp(2rem,3.5vw,4.5rem)] font-black text-white leading-none truncate">
-                      {sp.totalEvents}
-                    </div>
-                    <div className="text-[10px] sm:text-xs lg:text-sm font-bold text-[var(--text-secondary)] mt-2 uppercase break-words">TOTAL EVENTS</div>
-                  </div>
-
-                  {/* Active Analysts */}
-                  <div className="bg-[rgba(0,255,204,0.08)] border-2 border-[var(--accent-primary)] p-4 sm:p-6 shadow-[0_0_20px_rgba(0,255,204,0.15)] min-w-0">
-                    <div className="text-2xl sm:text-4xl lg:text-[clamp(2rem,3.5vw,4.5rem)] font-black text-[var(--accent-primary)] leading-none truncate">
-                      {sp.totalAnalysts}
-                    </div>
-                    <div className="text-[10px] sm:text-xs lg:text-sm font-bold text-[var(--text-secondary)] mt-2 uppercase break-words">ANALYSTS</div>
-                  </div>
-
-                  {/* Cleared False Positives */}
-                  <div className="bg-[rgba(235,160,0,0.08)] border-2 border-[var(--warning)] p-4 sm:p-6 shadow-[0_0_20px_rgba(235,160,0,0.15)] min-w-0">
-                    <div className="text-2xl sm:text-4xl lg:text-[clamp(2rem,3.5vw,4.5rem)] font-black text-[var(--warning)] leading-none truncate">
-                      {sp.clearedFalsePositivesCount}
-                    </div>
-                    <div className="text-[10px] sm:text-xs lg:text-sm font-bold text-[var(--text-secondary)] mt-2 uppercase break-words">FALSE POSITIVES CLEARED</div>
-                  </div>
-
-                  {/* Verified Anomalies */}
-                  <div className="bg-[rgba(63,185,80,0.1)] border-2 border-[var(--success)] p-4 sm:p-6 shadow-[0_0_20px_rgba(63,185,80,0.2)] min-w-0">
-                    <div className="text-2xl sm:text-4xl lg:text-[clamp(2rem,3.5vw,4.5rem)] font-black text-[var(--success)] leading-none truncate">
-                      {sp.solvedCount}
-                    </div>
-                    <div className="text-[10px] sm:text-xs lg:text-sm font-bold text-[var(--text-secondary)] mt-2 uppercase break-words">ANOMALIES VERIFIED</div>
-                  </div>
-                </div>
-              </StagePanel>
-
-              {/* Investigation Pipeline / Stages Ticker */}
-              <StagePanel>
-                <div className="flex flex-wrap items-center justify-between p-3 sm:p-4 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] font-mono text-[10px] sm:text-xs md:text-sm font-bold gap-2">
-                  <div className="flex items-center gap-2 text-[var(--accent-primary)]">
-                    <span className="w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full bg-[var(--accent-primary)] animate-ping" />
-                    <span>LIVE EVENT STREAM</span>
-                  </div>
-                  <span className="text-[var(--text-muted)] hidden sm:inline">➔</span>
-                  <div className="flex items-center gap-2 text-[var(--warning)]">
-                    <span>SUSPICIOUS SIGNAL</span>
-                  </div>
-                  <span className="text-[var(--text-muted)] hidden sm:inline">➔</span>
-                  <div className="flex items-center gap-2 text-white">
-                    <span>PATTERN OVERLAY</span>
-                  </div>
-                  <span className="text-[var(--text-muted)] hidden sm:inline">➔</span>
-                  <div className="flex items-center gap-2 text-[var(--accent-secondary)]">
-                    <span>VERIFICATION</span>
-                  </div>
-                  <span className="text-[var(--text-muted)] hidden sm:inline">➔</span>
-                  <div className={`flex items-center gap-2 ${sp.solvedCount > 0 ? 'text-[var(--success)]' : 'text-[var(--text-muted)]'}`}>
-                    <span>ANOMALY CONFIRMED</span>
-                  </div>
-                </div>
-              </StagePanel>
-
-              {/* Recent Dispatched Probes Ticker */}
-              <StagePanel>
-                <div className="text-base sm:text-xl md:text-2xl font-black text-left text-white uppercase tracking-wider mb-4 flex items-center justify-between">
-                  <span>📡 LIVE CLUSTER PROBE ACTIVITY</span>
-                  <span className="text-[10px] sm:text-xs md:text-sm text-[var(--accent-primary)]">{sp.recentProbes.length} PROBES LOGGED</span>
-                </div>
-                {sp.recentProbes.length === 0 ? (
-                  <div className="text-center py-6 sm:py-8 text-xs sm:text-base md:text-xl text-[var(--text-muted)] uppercase">
-                    AWAITING FIRST TELEMETRY PROBE DISPATCH...
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-2 sm:gap-3 text-left">
-                    {sp.recentProbes.slice(0, 5).map((p: any, idx: number) => (
-                      <div key={idx} className="p-2.5 sm:p-4 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex flex-wrap items-center justify-between font-mono gap-2">
-                        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-                          <span className="text-xs sm:text-sm md:text-lg font-bold text-[var(--accent-primary)] shrink-0">[{p.playerName}]</span>
-                          <span className="text-[10px] sm:text-xs md:text-base text-white truncate">{p.summary}</span>
-                        </div>
-                        <div className="flex items-center gap-2 sm:gap-4 shrink-0">
-                          <span className="px-2 py-0.5 sm:px-3 sm:py-1 font-bold text-[9px] sm:text-xs uppercase bg-[rgba(0,255,204,0.15)] text-[var(--accent-primary)] border border-[var(--accent-primary)]">
-                            {p.action}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </StagePanel>
-            </div>
-
-            {/* Right 4 cols: Live Leaderboard */}
-            <div className="lg:col-span-4 w-full min-w-0">
-              <StagePanel>
-                <div className="text-base sm:text-xl md:text-2xl font-black text-[var(--accent-primary)] tracking-widest uppercase mb-4 sm:mb-6 flex items-center justify-between">
-                  <span>🏆 LEAD FORENSIC ANALYSTS</span>
-                  <span className="text-xs sm:text-sm text-[var(--text-muted)]">SCORE</span>
-                </div>
-                <div className="flex flex-col gap-2 sm:gap-3">
-                  {lb.map((entry: any, idx: number) => (
-                    <div key={idx} className="flex justify-between items-center px-3 sm:px-4 py-2 sm:py-3 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-sm sm:text-lg min-w-0">
-                      <span className="text-[var(--text-muted)] font-bold mr-2 sm:mr-3 shrink-0">#{idx + 1}</span>
-                      <span className="font-bold flex-1 truncate text-left">{entry.name}</span>
-                      <span className="font-bold text-[var(--accent-primary)] shrink-0 ml-2">{entry.score} pts</span>
-                    </div>
-                  ))}
-                  {lb.length === 0 && (
-                    <div className="text-center py-6 text-xs sm:text-sm text-[var(--text-muted)]">
-                      STANDBY FOR FIRST ACCUSATION...
-                    </div>
-                  )}
-                </div>
-              </StagePanel>
-            </div>
-          </div>
-        </div>
+    if (currentGame?.template === 'DATA_HUNT') {
+      return (
+        <StageDataHuntVisualizer
+          sessionData={sessionData}
+          connected={connected}
+        />
       );
     }
 
@@ -499,7 +365,7 @@ export default function StagePage() {
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 sm:mb-8 border-b-2 border-[var(--border-subtle)] pb-4 sm:pb-6">
             <div className="text-left min-w-0">
               <div className="text-2xl sm:text-4xl md:text-5xl font-black text-[var(--accent-primary)] uppercase tracking-wider flex items-center gap-2 sm:gap-4 truncate">
-                <span>🕵️</span> {currentGame?.name || 'THE WITNESS'}
+                <Search size={32} className="text-[var(--accent-primary)] shrink-0" /> <span>{currentGame?.name || 'THE WITNESS'}</span>
               </div>
               <div className="text-xs sm:text-base md:text-xl text-[var(--text-muted)] tracking-[0.2em] sm:tracking-[0.25em] mt-1 uppercase">
                 FORENSIC LOGGING SUB-SYSTEM · LIVE INTERROGATION
@@ -559,7 +425,7 @@ export default function StagePage() {
               {/* Recent Dispatched Inquiries Ticker */}
               <StagePanel>
                 <div className="text-base sm:text-xl md:text-2xl font-black text-left text-white uppercase tracking-wider mb-4 flex items-center justify-between">
-                  <span>📡 LIVE WITNESS TESTIMONY TICKER</span>
+                  <span className="flex items-center gap-2"><Radio size={18} className="text-[var(--accent-primary)] shrink-0" /><span>LIVE WITNESS TESTIMONY TICKER</span></span>
                   <span className="text-[10px] sm:text-xs md:text-sm text-[var(--accent-primary)]">{wp.recentTestimonies.length} RECENT INQUIRIES</span>
                 </div>
                 {wp.recentTestimonies.length === 0 ? (
@@ -595,7 +461,7 @@ export default function StagePage() {
             <div className="lg:col-span-4 w-full min-w-0">
               <StagePanel>
                 <div className="text-base sm:text-xl md:text-2xl font-black text-[var(--accent-primary)] tracking-widest uppercase mb-4 sm:mb-6 flex items-center justify-between">
-                  <span>🏆 LEAD DETECTIVES</span>
+                  <span className="flex items-center gap-2"><Trophy size={18} className="text-[var(--accent-primary)] shrink-0" /><span>LEAD DETECTIVES</span></span>
                   <span className="text-xs sm:text-sm text-[var(--text-muted)]">SCORE</span>
                 </div>
                 <div className="flex flex-col gap-2 sm:gap-3">
@@ -642,7 +508,7 @@ export default function StagePage() {
           <div className="flex justify-between items-center mb-8 border-b-2 border-[var(--border-subtle)] pb-6">
             <div className="text-left">
               <div className="text-5xl font-black text-[var(--accent-primary)] uppercase tracking-wider flex items-center gap-4">
-                <span>⚡</span> {currentGame?.name || 'SILENT MISSION'}
+                <Zap size={32} className="text-[var(--accent-primary)] shrink-0" /> <span>{currentGame?.name || 'SILENT MISSION'}</span>
               </div>
               <div className="text-2xl text-[var(--text-muted)] tracking-[0.25em] mt-1 uppercase">
                 DIRECTED ACYCLIC GRAPH PLANNING ENGINE · TACTICAL FACILITY BREACH
@@ -662,7 +528,7 @@ export default function StagePage() {
                 OPERATION: {mp.operationId} — {mp.scenarioTitle}
               </span>
               <span className="text-xs px-2.5 py-0.5 rounded bg-[rgba(0,255,204,0.2)] text-[var(--accent-primary)] font-bold">
-                MAX POWER: {mp.batteryCapacity} ⚡
+                MAX POWER: {mp.batteryCapacity} WATTS
               </span>
             </div>
             {mp.missionBrief && (
@@ -719,19 +585,19 @@ export default function StagePage() {
                     <span className="w-2.5 h-2.5 rounded-full bg-[var(--accent-primary)] animate-ping" />
                     <span>DAG ANALYSIS</span>
                   </div>
-                  <span className="text-[var(--text-muted)] hidden sm:inline">➔</span>
+                  <ArrowRight size={14} className="text-[var(--text-muted)] hidden sm:inline shrink-0" />
                   <div className="flex items-center gap-2 text-cyan-400">
                     <span>MAGNETIC DOCK SLOTS</span>
                   </div>
-                  <span className="text-[var(--text-muted)] hidden sm:inline">➔</span>
+                  <ArrowRight size={14} className="text-[var(--text-muted)] hidden sm:inline shrink-0" />
                   <div className="flex items-center gap-2 text-yellow-400">
                     <span>BATTERY CONSTRAINT</span>
                   </div>
-                  <span className="text-[var(--text-muted)] hidden sm:inline">➔</span>
+                  <ArrowRight size={14} className="text-[var(--text-muted)] hidden sm:inline shrink-0" />
                   <div className="flex items-center gap-2 text-[var(--accent-secondary)]">
                     <span>EXECUTE PLAN</span>
                   </div>
-                  <span className="text-[var(--text-muted)] hidden sm:inline">➔</span>
+                  <ArrowRight size={14} className="text-[var(--text-muted)] hidden sm:inline shrink-0" />
                   <div className="flex items-center gap-2 text-[var(--success)]">
                     <span>CLEAN EXTRACTION</span>
                   </div>
@@ -741,7 +607,7 @@ export default function StagePage() {
               {/* Live Mission Transmissions */}
               <StagePanel>
                 <div className="text-xl sm:text-2xl font-black text-[var(--accent-primary)] tracking-widest uppercase mb-6 flex items-center justify-between">
-                  <span>⚡ REAL-TIME CORRIDOR TRANSMISSIONS</span>
+                  <span className="flex items-center gap-2"><Zap size={18} className="text-[var(--accent-primary)] shrink-0" /><span>REAL-TIME CORRIDOR TRANSMISSIONS</span></span>
                   <span className="text-xs text-[var(--text-muted)]">LIVE FLEET TELEMETRY</span>
                 </div>
                 {mp.recentExecutions.length === 0 ? (
@@ -756,7 +622,7 @@ export default function StagePage() {
                           <span className="text-sm sm:text-lg font-bold text-[var(--accent-primary)] shrink-0">[{exec.playerName}]</span>
                           <span className="text-xs sm:text-sm text-[var(--text-muted)]">OP: {exec.operationId}</span>
                           <span className="text-[10px] sm:text-xs px-2 py-0.5 rounded bg-black/40 text-amber-300 border border-amber-500/30">
-                            ⚡ {exec.batteryUsed} ENERGY
+                            {exec.batteryUsed} ENERGY
                           </span>
                           <span className="text-[10px] sm:text-xs px-2 py-0.5 rounded bg-black/40 text-cyan-300 border border-cyan-500/30">
                             {exec.stepsCount} STEPS
@@ -765,7 +631,7 @@ export default function StagePage() {
                         <div className="flex items-center gap-4">
                           {exec.isCorrect ? (
                             <span className="px-2.5 py-0.5 sm:px-3 sm:py-1 rounded font-bold text-[10px] sm:text-xs uppercase bg-[rgba(63,185,80,0.15)] text-[var(--success)] border border-[var(--success)]">
-                              EXTRACTION CONFIRMED ✓
+                              EXTRACTION CONFIRMED
                             </span>
                           ) : (
                             <span className="px-2.5 py-0.5 sm:px-3 sm:py-1 rounded font-bold text-[10px] sm:text-xs uppercase bg-[rgba(235,160,0,0.15)] text-[var(--warning)] border border-[var(--warning)]">
@@ -784,7 +650,7 @@ export default function StagePage() {
             <div className="lg:col-span-4 w-full min-w-0">
               <StagePanel>
                 <div className="text-2xl font-black text-[var(--accent-primary)] tracking-widest uppercase mb-6 flex items-center justify-between">
-                  <span>🏆 TACTICAL OPERATIVES</span>
+                  <span className="flex items-center gap-2"><Trophy size={18} className="text-[var(--accent-primary)] shrink-0" /><span>TACTICAL OPERATIVES</span></span>
                   <span className="text-sm text-[var(--text-muted)]">SCORE</span>
                 </div>
                 <div className="flex flex-col gap-3">
@@ -838,7 +704,7 @@ export default function StagePage() {
           <div className="flex justify-between items-center mb-8 border-b-2 border-[var(--border-subtle)] pb-6">
             <div className="text-left">
               <div className="text-5xl font-black text-[var(--accent-primary)] uppercase tracking-wider flex items-center gap-4">
-                <span>🌐</span> {currentGame?.name || 'SIGNAL ROUTER'}
+                <Globe size={32} className="text-[var(--accent-primary)] shrink-0" /> <span>{currentGame?.name || 'SIGNAL ROUTER'}</span>
               </div>
               <div className="text-2xl text-[var(--text-muted)] tracking-[0.25em] mt-1 uppercase">
                 GRAPH ROUTING &amp; CAPACITY CONSTRAINTS · REAL-TIME CONGESTION CONTROL
@@ -920,7 +786,7 @@ export default function StagePage() {
               {/* Network Topology Heatmap */}
               <StagePanel>
                 <div className="text-2xl font-black text-[var(--accent-primary)] tracking-widest uppercase mb-4 flex items-center justify-between">
-                  <span>🌐 LIVE MESH TOPOLOGY &amp; TRUNK UTILIZATION</span>
+                  <span className="flex items-center gap-2"><Globe size={18} className="text-[var(--accent-primary)] shrink-0" /><span>LIVE MESH TOPOLOGY &amp; TRUNK UTILIZATION</span></span>
                   <span className="text-xs text-[var(--text-muted)] font-mono">GLOBAL BUFFER STATUS</span>
                 </div>
                 <div className="relative w-full h-[280px] bg-black/50 border border-[var(--border-subtle)] rounded-xl overflow-hidden p-4">
@@ -1008,7 +874,7 @@ export default function StagePage() {
               {/* Real-time Dispatches Ticker */}
               <StagePanel>
                 <div className="text-2xl font-black text-[var(--accent-primary)] tracking-widest uppercase mb-6 flex items-center justify-between">
-                  <span>📡 REAL-TIME ROUTE DISPATCHES</span>
+                  <span className="flex items-center gap-2"><Radio size={18} className="text-[var(--accent-primary)] shrink-0" /><span>REAL-TIME ROUTE DISPATCHES</span></span>
                   <span className="text-xs text-[var(--text-muted)]">FLEET TELEMETRY</span>
                 </div>
                 {rp.recentTransmissions.length === 0 ? (
@@ -1023,20 +889,20 @@ export default function StagePage() {
                           <span className="text-lg font-bold text-[var(--accent-primary)]">[{t.playerName}]</span>
                           <span className="text-sm text-cyan-300 font-semibold">{t.pathText}</span>
                           <span className="text-xs px-2 py-0.5 rounded bg-black/40 text-amber-300 border border-amber-500/30">
-                            ⏱ {t.latencyMs}ms
+                            {t.latencyMs}ms
                           </span>
                           <span className={`text-xs px-2 py-0.5 rounded bg-black/40 border ${t.packetLossPercent === 0 ? 'text-emerald-300 border-emerald-500/30' : 'text-red-400 border-red-500/30'}`}>
-                            📦 {t.packetLossPercent}% LOSS
+                            {t.packetLossPercent}% LOSS
                           </span>
                         </div>
                         <div>
                           {t.isSuccess ? (
                             <span className="px-3 py-1 bg-[rgba(63,185,80,0.2)] text-[var(--success)] border border-[var(--success)] text-sm font-bold rounded">
-                              ✓ DELIVERED
+                              DELIVERED
                             </span>
                           ) : (
                             <span className="px-3 py-1 bg-[rgba(248,81,73,0.2)] text-[var(--error)] border border-[var(--error)] text-sm font-bold rounded">
-                              ⚠ OVERFLOW {t.bottleneckLink || ''}
+                              OVERFLOW {t.bottleneckLink || ''}
                             </span>
                           )}
                         </div>
@@ -1052,7 +918,7 @@ export default function StagePage() {
               {/* Leaderboard */}
               <StagePanel>
                 <div className="text-base sm:text-xl md:text-2xl font-black text-[var(--accent-primary)] tracking-widest uppercase mb-4 sm:mb-6 flex items-center justify-between">
-                  <span>🏆 TRAFFIC CONTROLLERS</span>
+                  <span className="flex items-center gap-2"><Trophy size={18} className="text-[var(--accent-primary)] shrink-0" /><span>TRAFFIC CONTROLLERS</span></span>
                   <span className="text-xs text-[var(--text-muted)]">TOP RANKS</span>
                 </div>
                 <div className="flex flex-col gap-2 sm:gap-3">
@@ -1127,7 +993,7 @@ export default function StagePage() {
               </span>
             </div>
           )}
-          
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
             {/* Left 8 cols: Stats Grid */}
             <div className="lg:col-span-8 w-full min-w-0">
@@ -1140,7 +1006,7 @@ export default function StagePage() {
                     </div>
                     <div className="text-[10px] sm:text-xs lg:text-sm font-sans font-bold text-[var(--text-secondary)] mt-2 uppercase">TOTAL VAULTS</div>
                   </div>
-                  
+
                   {/* Breaching */}
                   <div className="bg-[rgba(255,180,0,0.08)] border-2 border-[var(--warning)] p-4 sm:p-6 shadow-[0_0_20px_rgba(255,180,0,0.15)] min-w-0">
                     <div className="text-2xl sm:text-4xl lg:text-[clamp(2.5rem,4vw,5rem)] font-black font-mono text-[var(--warning)] drop-shadow-[0_0_15px_rgba(255,180,0,0.5)] truncate">
@@ -1158,12 +1024,12 @@ export default function StagePage() {
                   </div>
                 </div>
               </StagePanel>
-              
+
               {isIterationVault && (
                 <div className="mt-6 sm:mt-8 p-4 sm:p-6 bg-[rgba(0,255,204,0.06)] border-2 border-[var(--accent-primary)] text-left shadow-[0_0_20px_rgba(0,255,204,0.15)]">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-4">
                     <span className="text-base sm:text-xl md:text-2xl font-mono text-[var(--accent-primary)] font-black tracking-wider flex items-center gap-2 sm:gap-3">
-                      <span>🔁</span> REPETITION MECHANISM: {loopBlock?.label || `LOOP ×${loopBlock?.loopCount || 3}`}
+                      <Repeat size={22} className="text-[var(--accent-primary)] shrink-0" /> <span>REPETITION MECHANISM: {loopBlock?.label || `LOOP ×${loopBlock?.loopCount || 3}`}</span>
                     </span>
                     <span className="text-xs sm:text-base font-mono text-[var(--text-muted)] font-bold">
                       {loopBlock?.loopCount || 3} REPETITIONS REQUIRED
@@ -1198,7 +1064,7 @@ export default function StagePage() {
                 <div className="mt-6 sm:mt-8 p-4 sm:p-6 bg-[rgba(255,180,0,0.06)] border-2 border-[var(--warning)] text-left shadow-[0_0_20px_rgba(255,180,0,0.15)]">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-4">
                     <span className="text-base sm:text-xl md:text-2xl font-mono text-[var(--warning)] font-black tracking-wider flex items-center gap-2 sm:gap-3">
-                      <span>🔀</span> DECISION MECHANISM: {ifBlock?.label || 'CONDITIONAL SENSOR BRANCHING'}
+                      <GitBranch size={22} className="text-[var(--warning)] shrink-0" /> <span>DECISION MECHANISM: {ifBlock?.label || 'CONDITIONAL SENSOR BRANCHING'}</span>
                     </span>
                     <span className="text-xs sm:text-base font-mono text-[var(--text-muted)] font-bold">
                       REACTIVE SENSOR GRID
@@ -1209,7 +1075,7 @@ export default function StagePage() {
                     {/* True Path */}
                     <div className="bg-[rgba(63,185,80,0.08)] border-2 border-[var(--success)] p-3 sm:p-5">
                       <div className="flex justify-between items-center text-xs sm:text-sm font-mono font-bold text-[var(--success)]">
-                        <span>✓ TRUE BRANCH (IF {ifBlock?.condition ? `${ifBlock.condition.variable} ${ifBlock.condition.operator} ${ifBlock.condition.value}` : 'MATCH'})</span>
+                        <span className="flex items-center gap-1.5"><Check size={14} strokeWidth={3} className="text-[var(--success)]" /><span>TRUE BRANCH (IF {ifBlock?.condition ? `${ifBlock.condition.variable} ${ifBlock.condition.operator} ${ifBlock.condition.value}` : 'MATCH'})</span></span>
                         <span className="bg-[rgba(63,185,80,0.2)] px-2 py-0.5 text-[10px] sm:text-xs">ACTION</span>
                       </div>
                       <div className="text-lg sm:text-2xl font-mono font-black text-white mt-2">
@@ -1223,7 +1089,7 @@ export default function StagePage() {
                     {/* False Path */}
                     <div className="bg-[rgba(0,255,204,0.08)] border-2 border-[var(--accent-primary)] p-3 sm:p-5">
                       <div className="flex justify-between items-center text-xs sm:text-sm font-mono font-bold text-[var(--accent-primary)]">
-                        <span>✗ FALSE BRANCH (OTHERWISE)</span>
+                        <span className="flex items-center gap-1.5"><X size={14} strokeWidth={3} className="text-[var(--accent-primary)]" /><span>FALSE BRANCH (OTHERWISE)</span></span>
                         <span className="bg-[rgba(0,255,204,0.2)] px-2 py-0.5 text-[10px] sm:text-xs">FALLBACK</span>
                       </div>
                       <div className="text-lg sm:text-2xl font-mono font-black text-white mt-2">
@@ -1271,35 +1137,156 @@ export default function StagePage() {
       );
     }
 
+    if (currentGame?.template === 'THE_THRESHOLD') {
+      const challenges = currentGame?.challenges || [];
+      const currentChal = challenges.find((c: any) => c.id === session.currentChallengeId) || challenges[0];
+      const cfg = currentChal?.config || {};
+      const costMatrix = cfg.costMatrix || { falsePositiveCost: 500, falseNegativeCost: 10000, maxIncidentBudget: 25000 };
+      const phase1 = cfg.phase1Baseline || {};
+      const phase2 = cfg.phase2Shift || {};
+      const lb = sessionData.leaderboard || [];
+
+      return (
+        <div className="w-full max-w-[95vw] mx-auto text-center px-2">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 sm:mb-8 border-b-2 border-[var(--border-subtle)] pb-4 sm:pb-6">
+            <div className="text-left min-w-0">
+              <div className="text-2xl sm:text-4xl md:text-5xl font-black text-[#ec4899] uppercase tracking-wider flex items-center gap-2 sm:gap-4 truncate">
+                <Sliders size={32} className="text-[#ec4899] shrink-0" /> <span>{currentGame?.name || 'THE THRESHOLD'}</span>
+              </div>
+              <div className="text-xs sm:text-base md:text-2xl text-[var(--text-muted)] font-mono tracking-[0.2em] sm:tracking-[0.25em] mt-1">
+                {cfg.system || 'APEX EMERGENCY TRIAGE NETWORK'} · ASYMMETRIC LOSS CALIBRATION
+              </div>
+            </div>
+            {session.challengeStartTime && currentChal?.timeLimit && (
+              <div className="text-2xl sm:text-4xl md:text-5xl font-black font-mono text-[#ec4899] drop-shadow-[0_0_15px_rgba(236,72,153,0.5)] shrink-0">
+                <span className="flex items-center gap-2 shrink-0"><Clock size={28} className="text-[#ec4899] shrink-0" /><StageTimer startTime={session.challengeStartTime} timeLimit={currentChal.timeLimit} /></span>
+              </div>
+            )}
+          </div>
+
+          {/* Grid Layout: Main Calibration Monitor vs Live Leaderboard */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-8 flex flex-col gap-6 text-left">
+              {/* Scenario Card */}
+              <div className="p-5 sm:p-6 bg-[rgba(236,72,153,0.06)] border-2 border-[#ec4899] shadow-[0_0_20px_rgba(236,72,153,0.15)] font-mono">
+                <div className="text-xs sm:text-sm font-bold text-[#ec4899] uppercase tracking-widest mb-1">
+                  // {cfg.scenarioTitle || 'OPERATION SENTINEL TRIAGE: ACUTE CARDIAC ISCHEMIA'}
+                </div>
+                <div className="text-sm sm:text-lg text-[var(--text-primary)] font-bold mb-4 leading-relaxed">
+                  {cfg.missionBrief || currentChal?.prompt || 'Calibrate diagnostic risk cutoff threshold under asymmetric loss.'}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-[rgba(236,72,153,0.25)] pt-4">
+                  <div className="p-3 bg-[rgba(0,0,0,0.35)] border border-[var(--border-subtle)]">
+                    <div className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider">FALSE NEGATIVE LOSS</div>
+                    <div className="text-lg sm:text-2xl font-black text-rose-400 mt-0.5">${costMatrix.falseNegativeCost?.toLocaleString()} / INCIDENT</div>
+                    <div className="text-[10px] text-[var(--text-muted)] mt-1">Missed critical acute case</div>
+                  </div>
+                  <div className="p-3 bg-[rgba(0,0,0,0.35)] border border-[var(--border-subtle)]">
+                    <div className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider">FALSE POSITIVE LOSS</div>
+                    <div className="text-lg sm:text-2xl font-black text-amber-300 mt-0.5">${costMatrix.falsePositiveCost?.toLocaleString()} / INCIDENT</div>
+                    <div className="text-[10px] text-[var(--text-muted)] mt-1">Unnecessary emergency bed utilization</div>
+                  </div>
+                  <div className="p-3 bg-[rgba(0,0,0,0.35)] border border-[var(--border-subtle)]">
+                    <div className="text-[10px] text-[var(--text-muted)] uppercase tracking-wider">SAFETY BUDGET CAP</div>
+                    <div className="text-lg sm:text-2xl font-black text-[var(--term-cyan)] mt-0.5">${costMatrix.maxIncidentBudget?.toLocaleString()}</div>
+                    <div className="text-[10px] text-[var(--text-muted)] mt-1">Maximum allowable loss ceiling</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Two Phase Populations Overview */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 font-mono">
+                <div className="p-4 bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
+                  <div className="text-xs font-bold text-[var(--term-cyan)] uppercase tracking-wider flex items-center justify-between">
+                    <span>PHASE 1: BASELINE POPULATION</span>
+                    <span className="text-[10px] px-2 py-0.5 bg-cyan-950/60 border border-cyan-500/30 text-cyan-300">ACTIVE</span>
+                  </div>
+                  <p className="text-xs text-[var(--text-secondary)] mt-2">
+                    {phase1.populationName || 'Standard Municipal Admissions (N=100)'}
+                  </p>
+                  <div className="mt-3 text-xs text-[var(--text-muted)] flex justify-between">
+                    <span>Benign: {phase1.benignDistribution?.count || 75} cases</span>
+                    <span>Critical: {phase1.criticalDistribution?.count || 25} cases</span>
+                  </div>
+                </div>
+
+                <div className="p-4 bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
+                  <div className="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center justify-between">
+                    <span>PHASE 2: DISTRIBUTION DRIFT</span>
+                    <span className="text-[10px] px-2 py-0.5 bg-amber-950/60 border border-amber-500/30 text-amber-300">DRIFT DRILL</span>
+                  </div>
+                  <p className="text-xs text-[var(--text-secondary)] mt-2">
+                    {phase2.shiftName || 'Geriatric Sub-Cohort Surge (Distribution Drift)'}
+                  </p>
+                  <div className="mt-3 text-xs text-[var(--text-muted)] flex justify-between">
+                    <span>Benign: {phase2.benignDistribution?.count || 60} cases</span>
+                    <span>Critical: {phase2.criticalDistribution?.count || 40} cases</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="text-sm sm:text-xl md:text-2xl text-[var(--text-muted)] font-mono animate-pulse tracking-widest text-center py-4">
+                TRIAGE OFFICERS ARE TUNING CLASSIFICATION CUTOFFS...
+              </div>
+            </div>
+
+            {/* Right 4 cols: Leaderboard */}
+            <div className="lg:col-span-4 w-full min-w-0 text-left font-mono">
+              <StagePanel title="CALIBRATION STANDINGS">
+                <div className="flex flex-col gap-2 sm:gap-3">
+                  {lb.slice(0, 8).map((entry: any, idx: number) => (
+                    <div key={idx} className="flex justify-between items-center px-3 sm:px-4 py-2.5 sm:py-3.5 bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-sm sm:text-lg min-w-0">
+                      <span className={`font-mono font-bold mr-2 sm:mr-3 shrink-0 ${idx === 0 ? 'text-amber-400' : idx === 1 ? 'text-slate-300' : idx === 2 ? 'text-amber-600' : 'text-[var(--text-muted)]'}`}>
+                        #{idx + 1}
+                      </span>
+                      <span className="font-bold flex-1 truncate text-white">{entry.displayName || entry.name}</span>
+                      <span className="font-mono font-bold text-[#ec4899] shrink-0 ml-2">{entry.score} pts</span>
+                    </div>
+                  ))}
+                  {lb.length === 0 && (
+                    <div className="text-center py-8 font-mono text-xs sm:text-sm text-[var(--text-muted)]">
+                      AWAITING FIRST TRIAGE CALIBRATION...
+                    </div>
+                  )}
+                </div>
+              </StagePanel>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     const challenge = currentGame?.challenges?.find((c: any) => c.id === session.currentChallengeId);
-    
+
     return (
       <div className="w-full max-w-[95vw] mx-auto px-2">
         <div className="flex flex-col sm:flex-row justify-between mb-6 sm:mb-12 border-b-2 border-[var(--border-subtle)] pb-4 sm:pb-8 items-start sm:items-end gap-2 sm:gap-4">
           <div className="text-2xl sm:text-4xl md:text-5xl font-black text-white drop-shadow-[0_0_10px_rgba(255,255,255,0.2)] uppercase truncate">
-            {currentGame?.template === 'RAPID_FIRE' && <span className="text-[var(--accent-primary)] mr-2 sm:mr-4">⚡</span>}
+            {currentGame?.template === 'RAPID_FIRE' && <Zap size={24} className="text-[var(--accent-primary)] mr-2 inline shrink-0" />}
             {currentGame?.name}
           </div>
           <div className="text-base sm:text-2xl md:text-4xl text-[var(--accent-secondary)] font-mono shrink-0">
             QUESTION {currentGame?.challenges?.findIndex((c: any) => c.id === session.currentChallengeId) + 1} / {currentGame?.challenges?.length}
           </div>
         </div>
-        
+
         {challenge && (
           <>
             <StagePanel>
               <h1 className="text-xl sm:text-3xl md:text-5xl lg:text-7xl font-black mb-6 sm:mb-12 leading-tight break-words">{challenge.prompt}</h1>
-              
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-6 md:gap-8">
                 {challenge.options?.map((opt: string, i: number) => (
                   <div key={i} className="p-3 sm:p-6 md:p-8 text-sm sm:text-xl md:text-3xl lg:text-4xl bg-[var(--bg-elevated)] border-2 border-[var(--border-subtle)] font-sans font-bold flex items-center min-w-0">
-                    <strong className="text-[var(--accent-primary)] mr-3 sm:mr-6 font-mono text-lg sm:text-3xl md:text-5xl shrink-0">{String.fromCharCode(65 + i)}.</strong> 
+                    <strong className="text-[var(--accent-primary)] mr-3 sm:mr-6 font-mono text-lg sm:text-3xl md:text-5xl shrink-0">{String.fromCharCode(65 + i)}.</strong>
                     <span className="break-words">{opt}</span>
                   </div>
                 ))}
               </div>
             </StagePanel>
-            
+
             <div className="flex flex-col sm:flex-row justify-between mt-6 sm:mt-12 items-center gap-4">
               <div className="text-4xl sm:text-6xl md:text-7xl lg:text-[clamp(3.5rem,7vw,7rem)] font-black font-mono text-[var(--accent-primary)] drop-shadow-[0_0_20px_rgba(0,255,204,0.3)]">
                 {session.status === 'QUESTION_LOCKED' ? (
@@ -1319,6 +1306,10 @@ export default function StagePage() {
   };
 
   const renderReviewMode = () => {
+    if (currentGame?.template === 'ROGUE_SCANNER' && isReviewRevealed) {
+      return <ScannerDebriefView sessionData={sessionData} />;
+    }
+
     const reviewIdx = Number(sessionData?.reviewQuestionIndex ?? session?.reviewQuestionIndex ?? 0);
     const challenges = currentGame?.challenges || [];
     const totalQ = challenges.length || 1;
@@ -1350,7 +1341,7 @@ export default function StagePage() {
                 REVIEW MODE // PROJECTOR STAGE
               </span>
               <span className="px-3 py-1 bg-[rgba(63,185,80,0.2)] text-[var(--success)] border border-[var(--success)] font-black text-xs sm:text-base">
-                ✓ ANSWERS &amp; EXPLANATIONS REVEALED
+                ANSWERS &amp; EXPLANATIONS REVEALED
               </span>
             </div>
             <div className="text-xl sm:text-3xl md:text-4xl font-black text-white mt-2 uppercase">
@@ -1360,8 +1351,18 @@ export default function StagePage() {
           <div className="flex items-center gap-3">
             <button
               onClick={() => setStageViewTab(prev => prev === 'LEADERBOARD' ? 'REVIEW' : 'LEADERBOARD')}
-              className="px-4 py-2 bg-[#fcee0a] hover:bg-[#fff033] text-black font-black text-xs sm:text-sm border-2 border-black shadow-[2px_2px_0px_#000] cursor-pointer">
-              {stageViewTab === 'LEADERBOARD' ? '📋 SHOW REVIEW QUESTION' : '🏆 SHOW FINAL LEADERBOARD'}
+              className="term-touch-target min-h-[44px] px-5 py-2 bg-[#fcee0a] hover:bg-[#fff033] text-black font-black text-xs sm:text-sm border-2 border-black shadow-[2px_2px_0px_#000] cursor-pointer flex items-center gap-2 term-focus-ring">
+              {stageViewTab === 'LEADERBOARD' ? (
+                <>
+                  <FileText size={14} />
+                  <span>SHOW REVIEW QUESTION</span>
+                </>
+              ) : (
+                <>
+                  <Trophy size={14} />
+                  <span>SHOW FINAL LEADERBOARD</span>
+                </>
+              )}
             </button>
             <div className="text-base sm:text-2xl md:text-3xl text-[var(--accent-secondary)] font-bold">
               QUESTION {reviewIdx + 1} / {totalQ}
@@ -1425,7 +1426,7 @@ export default function StagePage() {
                       </div>
                       {isCorrect && (
                         <span className="px-3 py-1 bg-[var(--success)] text-black font-black text-xs sm:text-sm uppercase tracking-wider shrink-0 ml-3">
-                          ✓ CORRECT
+                          CORRECT
                         </span>
                       )}
                     </div>
@@ -1438,7 +1439,7 @@ export default function StagePage() {
             {explanation && (
               <StagePanel className="border-2 border-[var(--accent-primary)] shadow-[0_0_30px_rgba(0,255,204,0.25)] text-left bg-[rgba(0,255,204,0.05)]">
                 <div className="flex items-center gap-2 mb-3 text-[var(--accent-primary)] text-sm sm:text-lg font-black tracking-widest uppercase">
-                  <span>💡</span>
+                  <Lightbulb size={20} className="text-[var(--accent-primary)] shrink-0" />
                   <span>LOGIC EXPLANATION &amp; CODE WALKTHROUGH:</span>
                 </div>
                 <p className="text-white text-base sm:text-xl md:text-2xl font-sans leading-relaxed whitespace-pre-wrap">
@@ -1467,11 +1468,11 @@ export default function StagePage() {
       { name: 'NULL POINTERS', score: 790 },
       { name: 'BYTE FORCE', score: 750 }
     ];
-    
+
     return (
       <div className="w-full max-w-5xl mx-auto px-2">
         <h1 className="text-3xl sm:text-5xl md:text-7xl lg:text-8xl font-black text-center mb-6 sm:mb-12 md:mb-16 text-white uppercase drop-shadow-[0_0_15px_rgba(255,255,255,0.3)]">LIVE STANDINGS</h1>
-        
+
         <StagePanel>
           <div className="flex flex-col gap-3 sm:gap-6">
             {lb.map((entry: any, idx: number) => (
@@ -1496,11 +1497,11 @@ export default function StagePage() {
       { name: 'BUG BUSTERS', score: 1240 },
       { name: 'NULL POINTERS', score: 1100 },
     ];
-    
+
     return (
       <div className="text-center px-2">
         <h2 className="text-2xl sm:text-4xl md:text-5xl text-[var(--text-muted)] mb-6 sm:mb-12 font-mono tracking-widest">GAME COMPLETE</h2>
-        <div className="text-5xl sm:text-7xl md:text-[8rem] my-6 sm:my-12 animate-bounce">🏆</div>
+        <div className="my-6 sm:my-12 flex justify-center"><Trophy size={96} className="text-[#fcee0a] animate-bounce drop-shadow-[0_0_30px_rgba(252,238,10,0.5)]" /></div>
         <StagePanel className="inline-block px-6 sm:px-16 md:px-32 py-6 sm:py-16 max-w-full">
           <h1 className="text-3xl sm:text-6xl md:text-8xl lg:text-9xl font-black text-[var(--accent-primary)] mb-4 sm:mb-8 drop-shadow-[0_0_30px_rgba(0,255,204,0.6)] uppercase break-words">
             {lb[0]?.name || 'WINNER'}
@@ -1518,7 +1519,7 @@ export default function StagePage() {
       <StagePanel className="inline-block border-[var(--error)] shadow-[0_0_30px_rgba(255,51,102,0.3)] max-w-full">
         <div className="absolute -top-1 -left-1 w-4 sm:w-6 h-4 sm:h-6 border-t-2 sm:border-t-4 border-l-2 sm:border-l-4 border-[var(--error)]" />
         <div className="absolute -bottom-1 -right-1 w-4 sm:w-6 h-4 sm:h-6 border-b-2 sm:border-b-4 border-r-2 sm:border-r-4 border-[var(--error)]" />
-        
+
         <h1 className="text-4xl sm:text-6xl md:text-8xl lg:text-9xl font-black mb-4 sm:mb-12 text-[var(--error)] drop-shadow-[0_0_20px_rgba(255,51,102,0.5)] uppercase tracking-widest">PAUSED</h1>
         <h3 className="text-base sm:text-2xl md:text-4xl lg:text-5xl text-[var(--text-muted)] leading-relaxed font-mono">
           PLEASE WAIT<br/>
@@ -1547,17 +1548,19 @@ export default function StagePage() {
               document.exitFullscreen?.().catch(() => {});
             }
           }}
-          className="px-2.5 py-1 bg-[#0f141c]/80 hover:bg-[#161c24] text-[#8b99aa] hover:text-[#00ffcc] border border-[#2d3848] text-[10px] sm:text-xs font-bold transition-all cursor-pointer"
+          className="term-touch-target min-h-[38px] flex items-center gap-1.5 px-3 py-1 bg-[#0f141c]/90 hover:bg-[#161c24] text-[#8b99aa] hover:text-[#00ffcc] border border-[#2d3848] text-[10px] sm:text-xs font-bold transition-all term-focus-ring cursor-pointer"
           title="Toggle Fullscreen"
         >
-          [⛶ FULLSCREEN]
+          <Maximize2 size={13} />
+          <span>FULLSCREEN</span>
         </button>
         <a
           href={`/sessions/${sessionCode}/host`}
-          className="px-2.5 py-1 bg-[#0f141c]/80 hover:bg-[#161c24] text-[#8b99aa] hover:text-[#00ffcc] border border-[#2d3848] text-[10px] sm:text-xs font-bold transition-all cursor-pointer"
+          className="term-touch-target min-h-[38px] flex items-center gap-1.5 px-3 py-1 bg-[#0f141c]/90 hover:bg-[#161c24] text-[#8b99aa] hover:text-[#00ffcc] border border-[#2d3848] text-[10px] sm:text-xs font-bold transition-all term-focus-ring cursor-pointer"
           title="Return to Host Dashboard"
         >
-          [HOST DASHBOARD]
+          <Terminal size={13} />
+          <span>HOST DASHBOARD</span>
         </a>
         <div className={`flex items-center gap-1.5 text-xs sm:text-sm font-bold ${connected ? 'text-[var(--success)]' : 'text-[var(--error)]'}`}>
           <div className={`w-2.5 h-2.5 rounded-full ${connected ? 'bg-[var(--success)] shadow-[0_0_12px_var(--success)]' : 'bg-[var(--error)] shadow-[0_0_12px_var(--error)]'}`} />

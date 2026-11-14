@@ -128,7 +128,10 @@ export async function calculateSessionScores(sessionId: string): Promise<Session
   }
 
   const primaryGame = session.currentGame || session.event.games[0]?.game;
-  const isTeamGame = Boolean(primaryGame?.teamsEnabled);
+  const snapshot: any = (session as any).snapshot;
+  const isTeamGame = snapshot?.teamsEnabled !== undefined
+    ? Boolean(snapshot.teamsEnabled)
+    : Boolean(primaryGame?.teamsEnabled);
   const gameConfig = (primaryGame?.config as any) || {};
 
   const timeBonusEnabled = Boolean(primaryGame?.speedBonus || gameConfig.timeBonusEnabled || gameConfig.speedBonus);

@@ -1,10 +1,9 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { connectSocket } from '../lib/socket';
-import { useAuth } from '../features/auth/AuthContext';
-import api from '../lib/api';
+import { useAuth } from '../features/auth/useAuth';
+import api, { API_URL } from '../lib/api';
 import {
-  Terminal,
   Users,
   User,
   Play,
@@ -12,13 +11,10 @@ import {
   StopCircle,
   Trophy,
   Check,
-  CheckCircle2,
   Copy,
   Activity,
   FileSpreadsheet,
-  Clock,
   Radio,
-  Wifi,
   Crown,
   ChevronLeft,
   ChevronRight,
@@ -68,8 +64,8 @@ export default function SessionHostPage() {
   const [connected, setConnected] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
 
-  // Time & tick
-  const [tick, setTick] = useState(0);
+  // Time state (pure interval-driven timestamp)
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   // Spotlight & Audience presentation mode
   const [activeSpotlightId, setActiveSpotlightId] = useState<SpotlightModuleId | null>(null);
@@ -81,13 +77,13 @@ export default function SessionHostPage() {
   const [showTeamsModal, setShowTeamsModal] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
-  const [leaderboardTab, setLeaderboardTab] = useState<'TEAMS' | 'PLAYERS'>('TEAMS');
+
 
   // Previewing questions (host can browse questions without changing server active question)
   const [previewIdx, setPreviewIdx] = useState<number | null>(null);
 
   // Live activities feed
-  const activitiesRef = useRef<ActivityItem[]>([]);
+
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const prevStatusRef = useRef<string | null>(null);
   const prevAnswersCountRef = useRef<number | null>(null);
@@ -102,9 +98,21 @@ export default function SessionHostPage() {
     isModalOpen: showEndModal || showParticipantsModal || showTeamsModal,
   });
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (showEndModal && !actionBusy) setShowEndModal(false);
+        if (showParticipantsModal) setShowParticipantsModal(false);
+        if (showTeamsModal) setShowTeamsModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showEndModal, showParticipantsModal, showTeamsModal, actionBusy]);
+
   // Clock tick for timer and elapsed time
   useEffect(() => {
-    const id = setInterval(() => setTick(t => t + 1), 500);
+    const id = setInterval(() => setNowMs(Date.now()), 500);
     return () => clearInterval(id);
   }, []);
 
@@ -423,8 +431,7 @@ export default function SessionHostPage() {
     try {
       const token = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('terminal_token') : null)
         || localStorage.getItem('terminal_token');
-      const API_URL = (import.meta as any).env?.VITE_API_URL || 'http://localhost:3001';
-      const res = await fetch(`${API_URL}/api/sessions/${sessId}/report`, {
+      const res = await fetch(`${API_URL}/sessions/${sessId}/report`, {
         method: 'GET',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -471,16 +478,18 @@ export default function SessionHostPage() {
   };
 
   // Format elapsed time (HH:MM:SS)
-  const elapsedTimeStr = useMemo(() => {
-    if (!sessionData?.session?.startedAt) return '00:00:00';
-    const startMs = new Date(sessionData.session.startedAt).getTime();
-    const endMs = sessionData.session.endedAt ? new Date(sessionData.session.endedAt).getTime() : Date.now();
+  const startedAt = sessionData?.session?.startedAt;
+  const endedAt = sessionData?.session?.endedAt;
+  let elapsedTimeStr = '00:00:00';
+  if (startedAt) {
+    const startMs = new Date(startedAt).getTime();
+    const endMs = endedAt ? new Date(endedAt).getTime() : nowMs;
     const totalSecs = Math.max(0, Math.floor((endMs - startMs) / 1000));
     const hrs = Math.floor(totalSecs / 3600);
     const mins = Math.floor((totalSecs % 3600) / 60);
     const secs = totalSecs % 60;
-    return `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-  }, [sessionData?.session?.startedAt, sessionData?.session?.endedAt, tick]);
+    elapsedTimeStr = `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  }
 
   // Loading and Error Screens
   if (hostLoad === 'loading' || !sessionData) {
@@ -622,7 +631,7 @@ export default function SessionHostPage() {
     : null;
   const isViewingLive = displayIdx === currentChallengeIndex && (state === 'QUESTION_ACTIVE' || state === 'QUESTION_LOCKED');
   const endsAt = ss.questionEndsAt ? new Date(ss.questionEndsAt).getTime() : null;
-  const qRemaining = (isViewingLive && endsAt) ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : null;
+  const qRemaining = (isViewingLive && endsAt) ? Math.max(0, Math.ceil((endsAt - nowMs) / 1000)) : null;
   const totalTimeLimit = displayChallenge?.timeLimit || displayChallenge?.timerSecs || 30;
   const timerPct = qRemaining !== null && totalTimeLimit > 0 ? Math.min(1, Math.max(0, qRemaining / totalTimeLimit)) : 0;
 
@@ -707,7 +716,7 @@ export default function SessionHostPage() {
             target="_blank"
             rel="noopener noreferrer"
             title="Open Projector Stage display in a new tab"
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-[#161c24] hover:bg-[#1f2733] text-[#00ffcc] border border-[#00ffcc] text-[10px] font-black uppercase shadow-[2px_2px_0_#000] transition-all cursor-pointer"
+            className="term-touch-target min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 bg-[#161c24] hover:bg-[#1f2733] text-[#00ffcc] border border-[#00ffcc] text-[10px] font-black uppercase shadow-[2px_2px_0_#000] transition-all term-focus-ring cursor-pointer"
           >
             <Monitor size={12} />
             <span className="hidden sm:inline">PROJECTOR STAGE</span>
@@ -718,7 +727,8 @@ export default function SessionHostPage() {
           <button
             onClick={() => setIsAudienceMode(v => !v)}
             title={isAudienceMode ? 'Disable Audience Privacy (Show GM controls)' : 'Enable Audience Mode (Hide GM controls for student projector)'}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-black uppercase border transition-all cursor-pointer ${
+            className={`term-touch-target min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-black uppercase border transition-all term-focus-ring cursor-pointer ${
+
               isAudienceMode
                 ? 'bg-[rgba(252,238,10,0.2)] text-[#fcee0a] border-[#fcee0a]'
                 : 'bg-[#161c24] text-[#8b99aa] hover:text-white border-[#2d3848]'
@@ -737,7 +747,8 @@ export default function SessionHostPage() {
             <button
               onClick={copyCode}
               title="Copy Room Code"
-              className="p-1 text-[#8b99aa] hover:text-[#00ffcc] transition-colors cursor-pointer border border-[#2d3848] bg-[#0a0c10]">
+              aria-label="Copy Room Code"
+              className="term-touch-target min-w-[38px] min-h-[38px] flex items-center justify-center p-1 text-[#8b99aa] hover:text-[#00ffcc] transition-colors cursor-pointer border border-[#2d3848] bg-[#0a0c10] term-focus-ring">
               {codeCopied ? <Check size={12} className="text-[#3fb950]" /> : <Copy size={12} />}
             </button>
           </div>
@@ -799,7 +810,7 @@ export default function SessionHostPage() {
       {/* ─────────────────────────────────────────────────────────────
           2. MAIN DASHBOARD CONTENT (3-COLUMN DENSE GRID)
       ───────────────────────────────────────────────────────────── */}
-      <main className="relative z-10 flex-1 p-2 sm:p-3 md:p-4 grid grid-cols-1 lg:grid-cols-[260px_1fr_300px] gap-3 sm:gap-3.5 overflow-y-auto overflow-x-hidden w-full max-w-full min-w-0">
+      <main className={`${activeSpotlightId ? 'relative z-50' : 'relative z-10'} flex-1 p-2 sm:p-3 md:p-4 grid grid-cols-1 lg:grid-cols-[260px_1fr_300px] gap-3 sm:gap-3.5 overflow-y-auto overflow-x-hidden w-full max-w-full min-w-0`}>
 
         {/* ── LEFT COLUMN: GAME PROGRESS & SESSION STATS ── */}
         <section className="flex flex-col gap-3 sm:gap-3.5 min-w-0 max-w-full overflow-hidden">
@@ -1164,142 +1175,160 @@ export default function SessionHostPage() {
           3. BOTTOM HOST CONTROLS BAR (Hidden in Audience Mode)
       ───────────────────────────────────────────────────────────── */}
       {!isAudienceMode ? (
-        <footer className="relative z-40 w-full max-w-full overflow-x-hidden bg-[#0a0c10] border-t-2 border-[#16202c] p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
-          {/* Left: Host Controls Button Group */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-[#00ffcc] text-xs font-black tracking-wider uppercase mr-1">&gt; HOST CONTROLS</span>
+        <footer className="relative z-40 w-full max-w-full overflow-x-hidden bg-[#0a0c10] border-t-2 border-[#16202c] p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-3">
+          {/* Main Controls Container: 3 Distinct Functional Zones */}
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4 flex-1">
 
-            {/* Start Game Button (only in LOBBY or STARTING) */}
-            {(isLobby || isStarting) && (
-              <button
-                onClick={startGame}
-                disabled={!!actionBusy}
-                className="flex items-center gap-2 px-5 py-2.5 bg-[#3fb950] hover:bg-[#4bd15d] text-black text-xs font-black border-2 border-black shadow-[2px_2px_0px_#000] transition-all cursor-pointer disabled:opacity-50">
-                <Play size={14} fill="currentColor" />
-                <span>{actionBusy === 'start' ? 'STARTING...' : 'START GAME'}</span>
-              </button>
-            )}
+            {/* ZONE 1: FLOW ACTIONS (Primary Game Progression) */}
+            <div className="flex flex-wrap items-center gap-2 pr-3 sm:border-r border-[#1e293b]" role="group" aria-label="Game Flow Controls">
+              <span className="text-[#00ffcc] text-[10px] sm:text-xs font-black tracking-wider uppercase mr-1">&gt; FLOW</span>
 
-            {/* Lock Question Button (Question Active) */}
-            {isQuestionActive && (
-              <button
-                onClick={lockQuestion}
-                disabled={!!actionBusy}
-                className="flex items-center gap-2 px-4 py-2 bg-[#fcee0a] hover:bg-[#fff033] text-black text-xs font-black border-2 border-black shadow-[2px_2px_0px_#000] transition-all cursor-pointer disabled:opacity-50">
-                <Lock size={13} />
-                <span>{actionBusy === 'lock' ? 'LOCKING...' : 'LOCK QUESTION'}</span>
-              </button>
-            )}
-
-            {/* Next Question Button (Active or Locked or Results) */}
-            {(isQuestionActive || isQuestionLocked || isQuestionResults) && (
-              <button
-                onClick={nextQuestion}
-                disabled={!!actionBusy}
-                className="flex items-center gap-2 px-4 py-2 bg-[#00ffcc] hover:bg-[#33ffdd] text-black text-xs font-black border-2 border-black shadow-[2px_2px_0px_#000] transition-all cursor-pointer disabled:opacity-50">
-                <SkipForward size={13} fill="currentColor" />
-                <span>{actionBusy === 'next' ? 'ADVANCING...' : 'NEXT QUESTION'}</span>
-              </button>
-            )}
-
-            {/* Pause Button (Active states) */}
-            {!isLobby && !isEnded && (
-              <button
-                onClick={togglePause}
-                disabled={!!actionBusy}
-                className={`flex items-center gap-2 px-4 py-2 text-xs font-black border-2 shadow-[2px_2px_0px_#000] transition-all cursor-pointer ${
-                  isStagePaused
-                    ? 'bg-[#a855f7] text-white border-white'
-                    : 'bg-transparent text-[#a855f7] border-[#a855f7] hover:bg-[rgba(168,85,247,0.15)]'
-                }`}>
-                <Pause size={13} />
-                <span>{isStagePaused ? 'RESUME' : 'PAUSE'}</span>
-              </button>
-            )}
-
-            {/* End Game Button (Active states) */}
-            {!isLobby && !isEnded && (
-              <button
-                onClick={() => setShowEndModal(true)}
-                disabled={!!actionBusy}
-                className="flex items-center gap-2 px-4 py-2 bg-transparent text-[#ff3366] border-2 border-[#ff3366] shadow-[2px_2px_0px_rgba(255,51,102,0.4)] hover:bg-[rgba(255,51,102,0.15)] text-xs font-black transition-all cursor-pointer">
-                <StopCircle size={13} />
-                <span>END GAME</span>
-              </button>
-            )}
-
-            {/* View Participants Modal Trigger */}
-            <button
-              onClick={() => setShowParticipantsModal(true)}
-              className="flex items-center gap-2 px-3.5 py-2 bg-[#0f141c] text-[#8b99aa] hover:text-white border border-[#2d3848] text-xs font-bold transition-all cursor-pointer">
-              <User size={13} />
-              <span>VIEW PARTICIPANTS</span>
-            </button>
-
-            {/* View Teams Modal Trigger */}
-            <button
-              onClick={() => setShowTeamsModal(true)}
-              className="flex items-center gap-2 px-3.5 py-2 bg-[#0f141c] text-[#8b99aa] hover:text-white border border-[#2d3848] text-xs font-bold transition-all cursor-pointer">
-              <Users size={13} />
-              <span>VIEW TEAMS</span>
-            </button>
-
-            {/* Download Report Button */}
-            <button
-              onClick={downloadReport}
-              disabled={downloading}
-              className="flex items-center gap-2 px-3.5 py-2 bg-[#0f141c] text-[#00ffcc] hover:bg-[rgba(0,255,204,0.1)] border border-[#00ffcc] text-xs font-bold transition-all cursor-pointer disabled:opacity-50">
-              <FileSpreadsheet size={13} />
-              <span>{downloading ? 'GENERATING...' : 'DOWNLOAD REPORT'}</span>
-            </button>
-
-            {/* Reveal Answers & Explanations Button (Results or Ended) */}
-            {(isResults || isEnded) && (
-              !isReviewRevealed ? (
+              {/* Start Game Button (only in LOBBY or STARTING) */}
+              {(isLobby || isStarting) && (
                 <button
-                  onClick={revealAnswers}
+                  onClick={startGame}
                   disabled={!!actionBusy}
-                  className="flex items-center gap-2 px-4 py-2 bg-[#fcee0a] hover:bg-[#fff033] text-black text-xs font-black border-2 border-black shadow-[2px_2px_0px_#000] transition-all cursor-pointer disabled:opacity-50">
-                  <Eye size={14} />
-                  <span>{actionBusy === 'reveal' ? 'REVEALING...' : 'REVEAL ANSWERS & EXPLANATIONS'}</span>
+                  className="term-touch-target min-h-[44px] flex items-center gap-2 px-5 py-2.5 bg-[#3fb950] hover:bg-[#4bd15d] text-black text-xs font-black border-2 border-black shadow-[2px_2px_0px_#000] transition-all term-focus-ring cursor-pointer disabled:opacity-50">
+                  <Play size={14} fill="currentColor" />
+                  <span>{actionBusy === 'start' ? 'STARTING...' : 'START GAME'}</span>
                 </button>
-              ) : (
-                <div className="flex items-center gap-2 bg-[#0a0c10] border-2 border-[#00ffcc] p-1 shadow-[2px_2px_0px_#000]">
-                  <span className="text-[#00ffcc] text-xs font-black uppercase px-2">
-                    REVIEW: Q{reviewQuestionIndex + 1} / {totalQuestions}
-                  </span>
-                  <button
-                    onClick={() => reviewNavigate('prev')}
-                    disabled={!!actionBusy || reviewQuestionIndex <= 0}
-                    className="px-3 py-1.5 bg-[#16202c] hover:bg-[#223042] text-white text-xs font-black border border-[#2d3848] disabled:opacity-30 cursor-pointer flex items-center gap-1">
-                    <ChevronLeft size={13} />
-                    <span>PREV</span>
-                  </button>
-                  <button
-                    onClick={() => reviewNavigate('next')}
-                    disabled={!!actionBusy || reviewQuestionIndex >= totalQuestions - 1}
-                    className="px-3 py-1.5 bg-[#00ffcc] hover:bg-[#33ffdd] text-black text-xs font-black border border-black disabled:opacity-30 cursor-pointer flex items-center gap-1">
-                    <span>NEXT</span>
-                    <ChevronRight size={13} />
-                  </button>
-                </div>
-              )
-            )}
+              )}
 
-            {/* New Session Button (if ended) */}
-            {isEnded && (
+              {/* Lock Question Button (Question Active) */}
+              {isQuestionActive && (
+                <button
+                  onClick={lockQuestion}
+                  disabled={!!actionBusy}
+                  className="term-touch-target min-h-[44px] flex items-center gap-2 px-4 py-2 bg-[#fcee0a] hover:bg-[#fff033] text-black text-xs font-black border-2 border-black shadow-[2px_2px_0px_#000] transition-all term-focus-ring cursor-pointer disabled:opacity-50">
+                  <Lock size={13} />
+                  <span>{actionBusy === 'lock' ? 'LOCKING...' : 'LOCK QUESTION'}</span>
+                </button>
+              )}
+
+              {/* Next Question Button (Active or Locked or Results) */}
+              {(isQuestionActive || isQuestionLocked || isQuestionResults) && (
+                <button
+                  onClick={nextQuestion}
+                  disabled={!!actionBusy}
+                  className="term-touch-target min-h-[44px] flex items-center gap-2 px-4 py-2 bg-[#00ffcc] hover:bg-[#33ffdd] text-black text-xs font-black border-2 border-black shadow-[2px_2px_0px_#000] transition-all term-focus-ring cursor-pointer disabled:opacity-50">
+                  <SkipForward size={13} fill="currentColor" />
+                  <span>{actionBusy === 'next' ? 'ADVANCING...' : 'NEXT QUESTION'}</span>
+                </button>
+              )}
+
+              {/* Reveal Answers & Explanations Button (Results or Ended) */}
+              {(isResults || isEnded) && (
+                !isReviewRevealed ? (
+                  <button
+                    onClick={revealAnswers}
+                    disabled={!!actionBusy}
+                    className="term-touch-target min-h-[44px] flex items-center gap-2 px-4 py-2 bg-[#fcee0a] hover:bg-[#fff033] text-black text-xs font-black border-2 border-black shadow-[2px_2px_0px_#000] transition-all term-focus-ring cursor-pointer disabled:opacity-50">
+                    <Eye size={14} />
+                    <span>{actionBusy === 'reveal' ? 'REVEALING...' : 'REVEAL ANSWERS'}</span>
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1.5 bg-[#0a0c10] border-2 border-[#00ffcc] p-1 shadow-[2px_2px_0px_#000]">
+                    <span className="text-[#00ffcc] text-xs font-black uppercase px-2">
+                      Q{reviewQuestionIndex + 1}/{totalQuestions}
+                    </span>
+                    <button
+                      onClick={() => reviewNavigate('prev')}
+                      disabled={!!actionBusy || reviewQuestionIndex <= 0}
+                      className="term-touch-target min-h-[38px] px-3 py-1.5 bg-[#16202c] hover:bg-[#223042] text-white text-xs font-black border border-[#2d3848] disabled:opacity-30 term-focus-ring cursor-pointer flex items-center gap-1">
+                      <ChevronLeft size={13} />
+                      <span>PREV</span>
+                    </button>
+                    <button
+                      onClick={() => reviewNavigate('next')}
+                      disabled={!!actionBusy || reviewQuestionIndex >= totalQuestions - 1}
+                      className="term-touch-target min-h-[38px] px-3 py-1.5 bg-[#00ffcc] hover:bg-[#33ffdd] text-black text-xs font-black border border-black disabled:opacity-30 term-focus-ring cursor-pointer flex items-center gap-1">
+                      <span>NEXT</span>
+                      <ChevronRight size={13} />
+                    </button>
+                  </div>
+                )
+              )}
+            </div>
+
+            {/* ZONE 2: INSPECTION TOOLS DOCK (Information, Monitoring, Pause) */}
+            <div className="flex flex-wrap items-center gap-2 px-2.5 py-1 bg-[#0f141c] border border-[#222f3e]" role="group" aria-label="Inspection Tools">
+              <span className="text-[#8b99aa] text-[10px] font-bold tracking-wider uppercase mr-1">TOOLS:</span>
+
+              {/* View Participants Modal Trigger */}
               <button
-                onClick={newSession}
-                disabled={!!actionBusy}
-                className="flex items-center gap-2 px-4 py-2 bg-[#00ffcc] text-black font-black text-xs border-2 border-black shadow-[2px_2px_0px_#000] hover:bg-[#00ffd5] transition-all cursor-pointer">
-                <Play size={13} fill="currentColor" />
-                <span>HOST NEW SESSION</span>
+                onClick={() => setShowParticipantsModal(true)}
+                className="term-touch-target min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 bg-[#16202c] text-[#8b99aa] hover:text-white border border-[#2d3848] text-xs font-bold transition-all term-focus-ring cursor-pointer">
+                <User size={13} />
+                <span>ROSTER ({totalParticipants})</span>
               </button>
-            )}
+
+              {/* View Teams Modal Trigger */}
+              <button
+                onClick={() => setShowTeamsModal(true)}
+                className="term-touch-target min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 bg-[#16202c] text-[#8b99aa] hover:text-white border border-[#2d3848] text-xs font-bold transition-all term-focus-ring cursor-pointer">
+                <Users size={13} />
+                <span>TEAMS ({totalTeams})</span>
+              </button>
+
+              {/* Download Report Button */}
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={downloadReport}
+                  disabled={downloading}
+                  className="term-touch-target min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 bg-[#16202c] text-[#00ffcc] hover:bg-[rgba(0,255,204,0.1)] border border-[#00ffcc] text-xs font-bold transition-all term-focus-ring cursor-pointer disabled:opacity-50">
+                  <FileSpreadsheet size={13} />
+                  <span>{downloading ? 'GENERATING...' : 'REPORT'}</span>
+                </button>
+                {downloadError && (
+                  <span className="text-[#ff3366] text-[10px] uppercase font-bold tracking-wider">{downloadError}</span>
+                )}
+              </div>
+
+              {/* Pause / Resume Button (Active states) */}
+              {!isLobby && !isEnded && (
+                <button
+                  onClick={togglePause}
+                  disabled={!!actionBusy}
+                  className={`term-touch-target min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 text-xs font-black border-2 shadow-[2px_2px_0px_#000] transition-all term-focus-ring cursor-pointer ${
+                    isStagePaused
+                      ? 'bg-[#a855f7] text-white border-white'
+                      : 'bg-transparent text-[#a855f7] border-[#a855f7] hover:bg-[rgba(168,85,247,0.15)]'
+                  }`}>
+                  <Pause size={13} />
+                  <span>{isStagePaused ? 'RESUME' : 'PAUSE'}</span>
+                </button>
+              )}
+            </div>
+
+            {/* ZONE 3: SAFETY & TERMINATION (Isolated & guarded against accidental clicks) */}
+            <div className="flex flex-wrap items-center gap-2 sm:ml-auto" role="group" aria-label="Session Termination Controls">
+              {/* End Game Button (Active states) */}
+              {!isLobby && !isEnded && (
+                <button
+                  onClick={() => setShowEndModal(true)}
+                  disabled={!!actionBusy}
+                  className="term-touch-target min-h-[44px] flex items-center gap-2 px-4 py-2 bg-transparent text-[#ff3366] border-2 border-[#ff3366] shadow-[2px_2px_0px_rgba(255,51,102,0.4)] hover:bg-[rgba(255,51,102,0.15)] text-xs font-black transition-all term-focus-ring cursor-pointer">
+                  <StopCircle size={14} />
+                  <span>END GAME</span>
+                </button>
+              )}
+
+              {/* New Session Button (if ended) */}
+              {isEnded && (
+                <button
+                  onClick={newSession}
+                  disabled={!!actionBusy}
+                  className="term-touch-target min-h-[44px] flex items-center gap-2 px-4 py-2 bg-[#00ffcc] text-black font-black text-xs border-2 border-black shadow-[2px_2px_0px_#000] hover:bg-[#00ffd5] transition-all term-focus-ring cursor-pointer">
+                  <Play size={13} fill="currentColor" />
+                  <span>HOST NEW SESSION</span>
+                </button>
+              )}
+            </div>
+
           </div>
 
           {/* Right: Informational Auto-Advance Status */}
-          <div className="flex items-center gap-3 bg-[#0f141c] px-3.5 py-1.5 border border-[#1b2432]">
+          <div className="hidden xl:flex items-center gap-3 bg-[#0f141c] px-3.5 py-1.5 border border-[#1b2432]">
             <div className="text-right">
               <div className="flex items-center justify-end gap-2 text-xs">
                 <span className="text-[#5e6b7c] uppercase font-bold">NEXT</span>
@@ -1334,15 +1363,24 @@ export default function SessionHostPage() {
 
       {/* Participants Modal */}
       {showParticipantsModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-          <div className="bg-[#0f141c] border-2 border-[#00ffcc] shadow-[6px_6px_0px_#000] w-full max-w-2xl max-h-[80vh] flex flex-col font-mono">
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="participants-modal-title">
+          <div className="bg-[#0f141c] border-2 border-[#00ffcc] shadow-[6px_6px_0px_#000] w-full max-w-2xl max-h-[80vh] flex flex-col font-mono animate-in fade-in zoom-in-95 duration-150">
             <div className="bg-[#121822] border-b border-[#1b2432] p-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Users size={16} className="text-[#00ffcc]" />
-                <span className="font-black text-sm text-white uppercase">PARTICIPANTS ROSTER ({totalParticipants})</span>
+                <span id="participants-modal-title" className="font-black text-sm text-white uppercase">
+                  PARTICIPANTS ROSTER ({totalParticipants})
+                </span>
               </div>
-              <button onClick={() => setShowParticipantsModal(false)} className="text-[#5e6b7c] hover:text-white cursor-pointer">
-                <X size={16} />
+              <button
+                onClick={() => setShowParticipantsModal(false)}
+                aria-label="Close participants dialog"
+                className="term-touch-target min-w-[44px] min-h-[44px] flex items-center justify-center text-[#5e6b7c] hover:text-white cursor-pointer term-focus-ring">
+                <X size={18} />
               </button>
             </div>
             <div className="p-4 overflow-y-auto flex-1 flex flex-col gap-2">
@@ -1367,7 +1405,9 @@ export default function SessionHostPage() {
               )}
             </div>
             <div className="p-3 bg-[#121822] border-t border-[#1b2432] flex justify-end">
-              <button onClick={() => setShowParticipantsModal(false)} className="px-4 py-2 bg-[#00ffcc] text-black font-black text-xs cursor-pointer">
+              <button
+                onClick={() => setShowParticipantsModal(false)}
+                className="term-touch-target min-h-[44px] px-5 py-2 bg-[#00ffcc] hover:bg-[#33ffdd] text-black font-black text-xs cursor-pointer shadow-[2px_2px_0px_#000] term-focus-ring">
                 [CLOSE]
               </button>
             </div>
@@ -1377,15 +1417,24 @@ export default function SessionHostPage() {
 
       {/* Teams Modal */}
       {showTeamsModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-          <div className="bg-[#0f141c] border-2 border-[#a855f7] shadow-[6px_6px_0px_#000] w-full max-w-2xl max-h-[80vh] flex flex-col font-mono">
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="teams-modal-title">
+          <div className="bg-[#0f141c] border-2 border-[#a855f7] shadow-[6px_6px_0px_#000] w-full max-w-2xl max-h-[80vh] flex flex-col font-mono animate-in fade-in zoom-in-95 duration-150">
             <div className="bg-[#121822] border-b border-[#1b2432] p-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Users size={16} className="text-[#a855f7]" />
-                <span className="font-black text-sm text-white uppercase">REGISTERED TEAMS ({totalTeams})</span>
+                <span id="teams-modal-title" className="font-black text-sm text-white uppercase">
+                  REGISTERED TEAMS ({totalTeams})
+                </span>
               </div>
-              <button onClick={() => setShowTeamsModal(false)} className="text-[#5e6b7c] hover:text-white cursor-pointer">
-                <X size={16} />
+              <button
+                onClick={() => setShowTeamsModal(false)}
+                aria-label="Close teams dialog"
+                className="term-touch-target min-w-[44px] min-h-[44px] flex items-center justify-center text-[#5e6b7c] hover:text-white cursor-pointer term-focus-ring">
+                <X size={18} />
               </button>
             </div>
             <div className="p-4 overflow-y-auto flex-1 flex flex-col gap-3">
@@ -1410,7 +1459,9 @@ export default function SessionHostPage() {
               )}
             </div>
             <div className="p-3 bg-[#121822] border-t border-[#1b2432] flex justify-end">
-              <button onClick={() => setShowTeamsModal(false)} className="px-4 py-2 bg-[#a855f7] text-white font-black text-xs cursor-pointer">
+              <button
+                onClick={() => setShowTeamsModal(false)}
+                className="term-touch-target min-h-[44px] px-5 py-2 bg-[#a855f7] hover:bg-[#bf7afc] text-white font-black text-xs cursor-pointer shadow-[2px_2px_0px_#000] term-focus-ring">
                 [CLOSE]
               </button>
             </div>
@@ -1420,11 +1471,23 @@ export default function SessionHostPage() {
 
       {/* End Game Confirmation Modal */}
       {showEndModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
-          <div className="bg-[#0f141c] border-2 border-[#ff3366] shadow-[6px_6px_0px_#000] w-full max-w-md p-6 font-mono">
-            <div className="flex items-center gap-2 text-[#ff3366] text-xs font-black tracking-widest uppercase mb-3">
-              <AlertTriangle size={16} />
-              <span>// TERMINATE SESSION</span>
+        <div
+          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="end-game-modal-title">
+          <div className="bg-[#0f141c] border-2 border-[#ff3366] shadow-[6px_6px_0px_#ff3366] w-full max-w-md p-6 font-mono animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between border-b border-[#2d3848] pb-3 mb-3">
+              <div className="flex items-center gap-2 text-[#ff3366] text-xs font-black tracking-widest uppercase">
+                <AlertTriangle size={16} />
+                <span id="end-game-modal-title">// TERMINATE SESSION</span>
+              </div>
+              <button
+                onClick={() => setShowEndModal(false)}
+                aria-label="Close termination dialog"
+                className="term-touch-target min-w-[44px] min-h-[44px] flex items-center justify-center text-[#5e6b7c] hover:text-white cursor-pointer term-focus-ring">
+                <X size={18} />
+              </button>
             </div>
             <h3 className="text-white font-black text-lg mb-2">END LIVE GAME?</h3>
             <p className="text-[#8b99aa] text-xs mb-6 leading-relaxed">
@@ -1432,13 +1495,15 @@ export default function SessionHostPage() {
             </p>
             <div className="flex items-center justify-end gap-3">
               <button
+                type="button"
                 onClick={() => setShowEndModal(false)}
-                className="px-4 py-2 bg-transparent text-[#8b99aa] hover:text-white border border-[#2d3848] text-xs font-black cursor-pointer">
+                className="term-touch-target min-h-[44px] px-5 py-2 bg-transparent text-[#8b99aa] hover:text-white border border-[#2d3848] text-xs font-black cursor-pointer term-focus-ring">
                 [ CANCEL ]
               </button>
               <button
+                type="button"
                 onClick={confirmEndGame}
-                className="px-4 py-2 bg-[#ff3366] text-white text-xs font-black border-2 border-black shadow-[2px_2px_0px_#000] hover:bg-[#ff1a53] transition-all cursor-pointer">
+                className="term-touch-target min-h-[44px] px-5 py-2 bg-[#ff3366] text-white text-xs font-black border-2 border-black shadow-[2px_2px_0px_#000] hover:bg-[#ff1a53] transition-all cursor-pointer term-focus-ring">
                 [ CONFIRM END GAME ]
               </button>
             </div>

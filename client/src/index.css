@@ -49,11 +49,25 @@
   --term-red-glow: rgba(255, 51, 102, 0.2);
   --term-purple: #a855f7;
 
+  /* Game Category Identity Tokens */
+  --game-trivia: var(--term-cyan);
+  --game-mystery: #a855f7;
+  --game-network: var(--term-blue);
+  --game-ai: var(--term-green);
+  --game-code: #3b82f6;
+  --game-mission: var(--term-yellow);
+
   /* Neo-Brutalist Hard Shadows */
   --term-shadow-sm: 2px 2px 0px #000000;
   --term-shadow-md: 4px 4px 0px #000000;
   --term-shadow-lg: 6px 6px 0px #000000;
   --term-shadow-neon: 3px 3px 0px var(--term-cyan);
+
+  /* Semantic Status Surfaces */
+  --term-surface-success: rgba(63, 185, 80, 0.1);
+  --term-surface-warning: rgba(252, 238, 10, 0.1);
+  --term-surface-danger: rgba(255, 51, 102, 0.1);
+  --term-surface-info: rgba(0, 255, 204, 0.08);
 
   /* Fonts */
   --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
@@ -1359,3 +1373,199 @@ input:-webkit-autofill::first-line {
   }
 }
 
+/* ── UI UX Pro Max Platform-Wide Accessibility & Touch Utilities ── */
+.term-touch-target {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.term-focus-ring {
+  outline: none;
+}
+.term-focus-ring:focus-visible {
+  outline: 2px solid var(--term-cyan) !important;
+  outline-offset: 2px !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+
+/* ═══════════════════════════════════════════════════════════
+   TERMINAL ADMIN — NEON ARCADE DESIGN SYSTEM EXTENSION
+   Playful but Polished Cybercore + Graffiti + Arcade Motion
+   ═══════════════════════════════════════════════════════════ */
+
+/* Neon Arcade Tokens */
+:root {
+  --neon-cyan: #00ffcc;
+  --neon-cyan-dim: #00b894;
+  --neon-cyan-glow: rgba(0, 255, 204, 0.22);
+  --neon-pink: #ff007f;
+  --neon-pink-glow: rgba(255, 0, 127, 0.22);
+  --neon-violet: #a855f7;
+  --neon-violet-glow: rgba(168, 85, 247, 0.22);
+  --neon-lime: #10b981;
+  --neon-lime-glow: rgba(16, 185, 129, 0.22);
+  --neon-amber: #fcee0a;
+  --neon-amber-glow: rgba(252, 238, 10, 0.22);
+  --neon-blue: #38bdf8;
+  --neon-blue-glow: rgba(56, 189, 248, 0.22);
+}
+
+/* Ambient Floating Animation for Stickers & Doodles */
+@keyframes arcade-float-gentle {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(1deg);
+  }
+}
+
+@keyframes arcade-float-reverse {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(4px) rotate(-1deg);
+  }
+}
+
+@keyframes arcade-twinkle-star {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+@keyframes arcade-sweep {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes arcade-glow-pulse {
+  0%, 100% {
+    box-shadow: 0 0 10px var(--neon-cyan-glow), 3px 3px 0px #000;
+  }
+  50% {
+    box-shadow: 0 0 22px rgba(0, 255, 204, 0.4), 3px 3px 0px #000;
+  }
+}
+
+.arcade-floating {
+  animation: arcade-float-gentle 4.5s ease-in-out infinite;
+}
+
+.arcade-floating-delayed {
+  animation: arcade-float-reverse 5.2s ease-in-out infinite;
+}
+
+.arcade-twinkle {
+  animation: arcade-twinkle-star 2.8s ease-in-out infinite;
+}
+
+/* Interactive Motion Primitives */
+.arcade-interactive-card {
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 200ms ease, border-color 200ms ease;
+}
+.arcade-interactive-card:hover {
+  transform: translateY(-2px);
+}
+
+.arcade-interactive-button {
+  transition: transform 120ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 120ms ease, background-color 150ms ease;
+}
+.arcade-interactive-button:active {
+  transform: translateY(2px) scale(0.98);
+}
+
+.arcade-active-sweep {
+  position: relative;
+  overflow: hidden;
+}
+.arcade-active-sweep::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, transparent, rgba(0, 255, 204, 0.25), transparent);
+  background-size: 200% 100%;
+  animation: arcade-sweep 2.8s infinite;
+  pointer-events: none;
+}
+
+/* Neon Borders & Glow Variants */
+.neon-glow-cyan {
+  border: 1px solid rgba(0, 255, 204, 0.5);
+  box-shadow: 0 0 14px var(--neon-cyan-glow), 3px 3px 0px #000;
+}
+.neon-glow-cyan:hover {
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 20px rgba(0, 255, 204, 0.35), 3px 3px 0px #000;
+}
+
+.neon-glow-pink {
+  border: 1px solid rgba(255, 0, 127, 0.5);
+  box-shadow: 0 0 14px var(--neon-pink-glow), 3px 3px 0px #000;
+}
+.neon-glow-pink:hover {
+  border-color: var(--neon-pink);
+  box-shadow: 0 0 20px rgba(255, 0, 127, 0.35), 3px 3px 0px #000;
+}
+
+.neon-glow-violet {
+  border: 1px solid rgba(168, 85, 247, 0.5);
+  box-shadow: 0 0 14px var(--neon-violet-glow), 3px 3px 0px #000;
+}
+.neon-glow-violet:hover {
+  border-color: var(--neon-violet);
+  box-shadow: 0 0 20px rgba(168, 85, 247, 0.35), 3px 3px 0px #000;
+}
+
+.neon-glow-lime {
+  border: 1px solid rgba(16, 185, 129, 0.5);
+  box-shadow: 0 0 14px var(--neon-lime-glow), 3px 3px 0px #000;
+}
+.neon-glow-lime:hover {
+  border-color: var(--neon-lime);
+  box-shadow: 0 0 20px rgba(16, 185, 129, 0.35), 3px 3px 0px #000;
+}
+
+.neon-glow-amber {
+  border: 1px solid rgba(252, 238, 10, 0.5);
+  box-shadow: 0 0 14px var(--neon-amber-glow), 3px 3px 0px #000;
+}
+.neon-glow-amber:hover {
+  border-color: var(--neon-amber);
+  box-shadow: 0 0 20px rgba(252, 238, 10, 0.35), 3px 3px 0px #000;
+}
+
+/* ── Reduced Motion Accessibility (WCAG 2.2 AA) ── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

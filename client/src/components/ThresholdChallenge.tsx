@@ -60,7 +60,7 @@ export default function ThresholdChallenge({ challenge, sessionCode, onSubmitted
   const phaseConfig = useMemo(() => activePhase === 2
     ? (scenarioState?.phase2Shift || config.phase2Shift || {})
     : (scenarioState?.phase1Baseline || config.phase1Baseline || config.distributions || {}),
-  [activePhase, scenarioState, config]);
+  [activePhase, scenarioState, config.phase2Shift, config.phase1Baseline, config.distributions]);
 
   const costMatrix = scenarioState?.costMatrix || config.costMatrix || {};
   const fnCost = Number(costMatrix.falseNegativeCost || 10000);
@@ -74,7 +74,7 @@ export default function ThresholdChallenge({ challenge, sessionCode, onSubmitted
   const padTop = 26;
   const padBottom = 34;
 
-  const { bPath, cPath, previewMatrix, previewLoss, bDist, cDist, bPeak, cPeak } = useMemo(() => {
+  const { bPath, cPath, previewMatrix, previewLoss, bDist, cDist } = useMemo(() => {
     const bDistribution = phaseConfig.benignDistribution || { mean: 32, stdDev: 10, count: 75 };
     const cDistribution = phaseConfig.criticalDistribution || { mean: 68, stdDev: 11, count: 25 };
     

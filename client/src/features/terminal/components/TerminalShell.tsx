@@ -8,7 +8,7 @@ import type { TerminalOutputItem } from '../core/types';
 import { commandRegistry } from '../core/registry';
 import { parseCommand } from '../core/parser';
 import { getSuggestions } from '../core/matcher';
-import { TerminalText, TerminalError, TerminalSuccess, TerminalSection } from './outputs';
+import { TerminalText, TerminalError, TerminalSuccess } from './outputs';
 import {
   WhoamiPanel,
   ScorecardPanel,
@@ -46,14 +46,14 @@ export const TerminalShell: React.FC<TerminalShellProps> = ({
   const [activePanel, setActivePanel] = useState<ActivePanelState | null>(null);
   const [unreadTeamCount, setUnreadTeamCount] = useState<number>(0);
   const [isExecuting, setIsExecuting] = useState(false);
+  const [inputBuffer, setInputBuffer] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // Clear unread count when team panel opens
-  useEffect(() => {
-    if (activePanel?.name === 'team') {
-      setUnreadTeamCount(0);
-    }
-  }, [activePanel]);
+  const handlePopulateInput = (cmd: string) => {
+    setInputBuffer(cmd);
+  };
+
+  // Track unread team messages
 
   // Track team messages to update unread badge when team panel is closed
   useEffect(() => {
@@ -288,7 +288,7 @@ export const TerminalShell: React.FC<TerminalShellProps> = ({
       case 'battle':
         return <BattlePanel roomCode={activePanel.data?.roomCode || ''} onClose={handleClosePanel} />;
       case 'help':
-        return <HelpPanel onClose={handleClosePanel} />;
+        return <HelpPanel onClose={handleClosePanel} onSelectCommand={handlePopulateInput} />;
       default:
         return null;
     }
@@ -314,7 +314,7 @@ export const TerminalShell: React.FC<TerminalShellProps> = ({
           activePanelData={activePanel?.data}
           unreadCount={workspaceData?.unreadMessageCount} 
           unreadTeamCount={unreadTeamCount}
-          onSelectCommand={(cmd) => handleCommand(cmd)}
+          onSelectCommand={(cmd) => handlePopulateInput(cmd)}
         />
 
         {/* Central Terminal / Game Workspace */}
@@ -608,6 +608,8 @@ export const TerminalShell: React.FC<TerminalShellProps> = ({
         </div>
 
         <TerminalInput 
+          value={inputBuffer}
+          onChangeValue={setInputBuffer}
           username={promptUser} 
           onCommand={handleCommand} 
           onClear={handleClear} 

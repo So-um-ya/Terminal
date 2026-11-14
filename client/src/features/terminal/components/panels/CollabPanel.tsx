@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { PanelFrame } from './PanelFrame';
-import { Users, UserPlus, UserCheck, Shield, Globe, Search, Check, Clock } from 'lucide-react';
+import { UserCheck } from 'lucide-react';
 import api from '../../../../lib/api';
 import { TerminalLoading } from '../TerminalSystemState';
 import { connectSocket } from '../../../../lib/socket';
@@ -50,7 +50,7 @@ export const CollabPanel: React.FC<CollabPanelProps> = ({
   };
 
   useEffect(() => {
-    fetchCollabData();
+    setTimeout(() => fetchCollabData(), 0);
 
     // Subscribe to dynamic collab updates via Socket.IO
     const s = connectSocket();

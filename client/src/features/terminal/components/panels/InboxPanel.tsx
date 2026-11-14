@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { PanelFrame } from './PanelFrame';
-import { Inbox, Mail, UserCheck, ShieldAlert, Bell, Clock, CheckCircle2 } from 'lucide-react';
+import { Clock, CheckCircle2 } from 'lucide-react';
 import api from '../../../../lib/api';
 import { TerminalLoading, TerminalEmpty } from '../TerminalSystemState';
 
@@ -11,7 +11,7 @@ interface InboxPanelProps {
 
 export const InboxPanel: React.FC<InboxPanelProps> = ({ data, onClose }) => {
   const [messages, setMessages] = useState<any[]>(data?.messages || []);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'ALL' | 'MESSAGES' | 'SYSTEM'>('ALL');
 
   const fetchInbox = async () => {
@@ -27,7 +27,18 @@ export const InboxPanel: React.FC<InboxPanelProps> = ({ data, onClose }) => {
   };
 
   useEffect(() => {
-    fetchInbox();
+    let mounted = true;
+    api.get('/messages')
+      .then(res => {
+        if (mounted) setMessages(res.data.received || []);
+      })
+      .catch(err => {
+        console.error('Failed to load inbox items', err);
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+    return () => { mounted = false; };
   }, []);
 
   const markAsRead = async (id: string) => {

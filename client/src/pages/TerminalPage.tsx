@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { TerminalShell } from '../features/terminal/components/TerminalShell';
 import { initializeCommands } from '../features/terminal/commands';
-import { useAuth } from '../features/auth/AuthContext';
+import { useAuth } from '../features/auth/useAuth';
 import { useNavigate } from 'react-router-dom';
 import api from '../lib/api';
 import { TerminalBoot } from '../features/terminal/components/TerminalSystemState';
@@ -68,7 +68,7 @@ export default function TerminalPage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [user, logout, navigate]);
 
   const handleLogout = async () => {
     await logout();

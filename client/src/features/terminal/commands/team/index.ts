@@ -40,8 +40,8 @@ export const teamCommand: CommandDefinition = {
         ctx.openTeamChat?.();
         return React.createElement('div', { className: 'font-mono text-xs my-1' },
           React.createElement(TerminalSection, { title: `TEAM CHANNEL // ${res.data.team.name.toUpperCase()}` }),
-          React.createElement(TerminalText, { className: 'text-cyan-300 font-bold ml-2', children: '[TEAM] Real-time communications dock opened.' }),
-          React.createElement(TerminalText, { className: 'text-zinc-500 text-[11px] ml-2', children: 'Type messages in the bottom channel. Press [ESC] to minimize.' })
+          React.createElement(TerminalText, { className: 'text-cyan-300 font-bold ml-2' }, '[TEAM] Real-time communications dock opened.'),
+          React.createElement(TerminalText, { className: 'text-zinc-500 text-[11px] ml-2' }, 'Type messages in the bottom channel. Press [ESC] to minimize.')
         );
       } catch (err: any) {
         return React.createElement(TerminalError, null, err.response?.data?.error || 'Failed to open team chat.');
@@ -253,7 +253,7 @@ export const teamCommand: CommandDefinition = {
       } else {
         return React.createElement('div', { className: 'font-mono text-xs my-1' },
           React.createElement(TerminalSection, { title: 'SQUAD & TEAM MATRIX' }),
-          React.createElement(TerminalText, { className: 'text-zinc-400 ml-2', children: 'Status: Operating as Solo Agent (No squad membership).' }),
+          React.createElement(TerminalText, { className: 'text-zinc-400 ml-2' }, 'Status: Operating as Solo Agent (No squad membership).'),
           React.createElement('div', { className: 'mt-2 text-zinc-500 ml-2 text-[11px]' },
             "Directives: team create \"Name\" • team -j \"Name\" • team requests"
           )
@@ -263,7 +263,7 @@ export const teamCommand: CommandDefinition = {
       ctx.openPanel?.('team');
       return React.createElement('div', { className: 'font-mono text-xs my-1' },
         React.createElement(TerminalSection, { title: 'SQUAD & TEAM MATRIX' }),
-        React.createElement(TerminalText, { className: 'text-zinc-300 ml-2', children: 'Opening squad telemetry module in side panel...' })
+        React.createElement(TerminalText, { className: 'text-zinc-300 ml-2' }, 'Opening squad telemetry module in side panel...')
       );
     }
   }
@@ -347,7 +347,7 @@ export const collabCommand: CommandDefinition = {
             ) : React.createElement('div', { className: 'text-zinc-500 text-[11px]' }, 'No outgoing requests.')
           )
         );
-      } catch (err: any) {
+      } catch {
         return React.createElement(TerminalError, null, 'Failed to fetch collaboration requests.');
       }
     }
@@ -461,7 +461,7 @@ export const collabCommand: CommandDefinition = {
       ctx.openPanel?.('collab', { isRequestsView: false });
       return React.createElement('div', { className: 'font-mono text-xs my-1' },
         React.createElement(TerminalSection, { title: 'COLLABORATION NETWORK' }),
-        React.createElement(TerminalText, { className: 'text-zinc-300 ml-2', children: 'Collaboration network panel opened.' })
+        React.createElement(TerminalText, { className: 'text-zinc-300 ml-2' }, 'Collaboration network panel opened.')
       );
     }
   }

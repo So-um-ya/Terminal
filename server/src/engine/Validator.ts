@@ -44,6 +44,8 @@ export class Validator {
         return this.validateSignalRouter(context);
       case 'THE_THRESHOLD':
         return this.validateThreshold(context);
+      case 'DATA_HUNT':
+        return this.validateDataHunt(context);
       case 'CUSTOM':
         if (context.challengeConfig.costMatrix && (context.challengeConfig.phase1Baseline || context.challengeConfig.distributions)) {
           return this.validateThreshold(context);
@@ -57,17 +59,14 @@ export class Validator {
         if (context.challengeConfig.events && (context.challengeConfig.anomalousEventIds || context.challengeConfig.anomalousEventId)) {
           return this.validateRogueScanner(context);
         }
-        if (context.challengeConfig.secret || context.challengeConfig.suspects) {
+        if (context.challengeConfig.secret || context.challengeConfig.suspects || context.challengeConfig.mechanic || context.challengeConfig.canonicalOrder || context.challengeConfig.statementAnswerKey || context.challengeConfig.correctHypothesisId || context.challengeConfig.requiredEdges || context.challengeConfig.pillarAnswerKey) {
           return this.validateTheWitness(context);
         }
         if (context.challengeConfig.rules && context.challengeConfig.regressionTests) {
           return this.validateBugHunt(context);
         }
-        if (context.challengeConfig.correct !== undefined) {
-          return { isCorrect: context.submission === context.challengeConfig.correct };
-        }
-        if (context.challengeConfig.answer !== undefined) {
-          return { isCorrect: context.submission === context.challengeConfig.answer };
+        if (context.challengeConfig.correct !== undefined || context.challengeConfig.answer !== undefined || context.challengeConfig.clue || context.challengeConfig.field) {
+          return this.validateDataHunt(context);
         }
         return { isCorrect: false };
       default:
@@ -944,31 +943,91 @@ export class Validator {
   }
 
   /**
-   * Validate THE_WITNESS accusation submission against challenge config.
+   * Validate THE_WITNESS accusation/puzzle submission against challenge config.
+   * Dispatches to the corresponding visual round validator when mechanic is present,
+   * or falls back to legacy suspect accusation matching.
    */
   static validateTheWitness(context: ValidationContext): ValidationResult {
     const config = context.challengeConfig || {};
+    let parsed: any = context.submission;
+    if (typeof parsed === 'string') {
+      try {
+        parsed = JSON.parse(parsed);
+      } catch {
+        // preserve as string
+      }
+    }
+    if (typeof parsed === 'object' && parsed !== null && parsed.answer !== undefined) {
+      parsed = parsed.answer;
+      if (typeof parsed === 'string') {
+        try {
+          parsed = JSON.parse(parsed);
+        } catch {
+          // preserve as string
+        }
+      }
+    }
+
+    const subObj = typeof parsed === 'object' && parsed !== null ? parsed : {};
+    const mechanic = String(config.mechanic || subObj.mechanic || '').toUpperCase().trim();
+
+    // Round 1: TIME_FRACTURE
+    if (mechanic === 'TIME_FRACTURE' || config.canonicalOrder || config.timeFractureData) {
+      const answerPayload: WitnessTimeFractureAnswer = {
+        orderedCardIds: subObj.orderedCardIds || subObj.timelineOrder || (Array.isArray(parsed) ? parsed : []),
+        contradictoryCardId: subObj.contradictoryCardId || subObj.flaggedContradictionCardId || '',
+        contradictionReasonKey: subObj.contradictionReasonKey || subObj.selectedContradictionReason || subObj.reasonKey || '',
+      };
+      return this.validateTimeFracture(config as WitnessTimeFractureConfig, answerPayload);
+    }
+
+    // Round 2: LIAR_PROTOCOL
+    if (mechanic === 'LIAR_PROTOCOL' || config.statementAnswerKey || config.liarProtocolData) {
+      const answerPayload: WitnessLiarProtocolAnswer = {
+        statementTags: subObj.statementTags || subObj.tags || {},
+        perjuredStatementId: subObj.perjuredStatementId || subObj.perjuredId || subObj.perjuryStatementId || '',
+        contradictingFactId: subObj.contradictingFactId || subObj.factId || subObj.contradictionFactId || '',
+      };
+      return this.validateLiarProtocol(config as WitnessLiarProtocolConfig, answerPayload);
+    }
+
+    // Round 3: BLACK_BOX
+    if (mechanic === 'BLACK_BOX' || config.correctHypothesisId || config.blackBoxData) {
+      const answerPayload: WitnessBlackBoxAnswer = {
+        selectedHypothesisId: subObj.selectedHypothesisId || subObj.hypothesisId || subObj.hypothesis || '',
+        identifiedOperativeId: subObj.identifiedOperativeId || subObj.operativeId || subObj.operative || subObj.suspectId || '',
+      };
+      return this.validateBlackBox(config as WitnessBlackBoxConfig, answerPayload);
+    }
+
+    // Round 4: CHAIN_REACTION
+    if (mechanic === 'CHAIN_REACTION' || config.requiredEdges || config.chainReactionData) {
+      const answerPayload: WitnessChainReactionAnswer = {
+        edges: subObj.edges || subObj.causalEdges || subObj.links || (Array.isArray(parsed) ? parsed : []),
+      };
+      return this.validateChainReaction(config as WitnessChainReactionConfig, answerPayload);
+    }
+
+    // Round 5: PERFECT_ACCUSATION
+    if (mechanic === 'PERFECT_ACCUSATION' || config.pillarAnswerKey || config.perfectAccusationData) {
+      const answerPayload: WitnessPerfectAccusationAnswer = {
+        accusedSuspectId: subObj.accusedSuspectId || subObj.suspectId || subObj.culpritId || '',
+        pillarAssignments: subObj.pillarAssignments || subObj.assignments || subObj.pillars || {},
+      };
+      return this.validatePerfectAccusation(config as WitnessPerfectAccusationConfig, answerPayload);
+    }
+
+    // Fallback: Legacy suspect accusation matching
     const secret = String(config.secret || config.culpritId || config.answer || '').trim();
     if (!secret) return { isCorrect: false };
 
     let accusedId = '';
     let accusedName = '';
-    if (typeof context.submission === 'object' && context.submission !== null) {
-      const sub = context.submission as any;
-      accusedId = String(sub.accusedSuspectId || sub.suspectId || sub.id || sub.answer || '').trim();
-      accusedName = String(sub.accusedSuspectName || sub.name || '').trim();
+    if (typeof parsed === 'object' && parsed !== null) {
+      accusedId = String(parsed.accusedSuspectId || parsed.suspectId || parsed.id || parsed.answer || '').trim();
+      accusedName = String(parsed.accusedSuspectName || parsed.name || '').trim();
     } else {
-      try {
-        const parsed = JSON.parse(String(context.submission));
-        if (typeof parsed === 'object' && parsed !== null) {
-          accusedId = String(parsed.accusedSuspectId || parsed.suspectId || parsed.id || parsed.answer || '').trim();
-          accusedName = String(parsed.accusedSuspectName || parsed.name || '').trim();
-        } else {
-          accusedId = String(parsed).trim();
-        }
-      } catch {
-        accusedId = String(context.submission || '').trim();
-      }
+      accusedId = String(parsed || '').trim();
     }
 
     const suspects: Array<Record<string, any>> = Array.isArray(config.suspects) ? config.suspects : [];
@@ -1115,13 +1174,61 @@ export class Validator {
       }
     }
 
+    // 100-point rubric breakdown
+    const meta = (context as any).metadata || (context as any).currentState || (typeof context.submission === 'object' && (context.submission as any).metadata) || {};
+    const actionBudget = Number(config.actionBudget || 10);
+    const tokensRemaining = meta.actionTokensRemaining !== undefined
+      ? Number(meta.actionTokensRemaining)
+      : (typeof context.submission === 'object' && (context.submission as any).actionTokensRemaining !== undefined
+        ? Number((context.submission as any).actionTokensRemaining)
+        : actionBudget);
+
+    const anomalyDiscovery = isTargetCorrect ? 20 : 0;
+    const probeEfficiency = Math.round(15 * Math.max(0, Math.min(1, tokensRemaining / actionBudget)));
+    const evidenceCorroboration = hasCorroboratingClue ? 25 : 0;
+    const incidentReconstruction = (selectedMechanism === expectedMechanism || selectedMechanism.includes('BEACON'))
+      ? 25
+      : (mechanismValid && selectedMechanism ? 15 : 0);
+
+    let warrantQuality = 0;
+    if (isTargetCorrect) {
+      if (mechanismValid && selectedMechanism && hasCorroboratingClue) {
+        warrantQuality = 15;
+      } else if (mechanismValid && selectedMechanism) {
+        warrantQuality = 10;
+      } else {
+        warrantQuality = 5;
+      }
+    }
+
+    const falsePositiveIds = ['EVT-08', 'EVT-14', 'EVT-19'];
+    const isFalsePositive = falsePositiveIds.includes(targetEventId);
+    const penalty = isCorrect ? 0 : 40;
+
+    const totalRubricScore = isCorrect
+      ? Math.min(100, Math.max(0, anomalyDiscovery + probeEfficiency + evidenceCorroboration + incidentReconstruction + warrantQuality))
+      : -penalty;
+
+    const scoreBreakdown = {
+      anomalyDiscovery,
+      probeEfficiency,
+      evidenceCorroboration,
+      incidentReconstruction,
+      warrantQuality,
+      penalty: isCorrect ? 0 : penalty,
+      totalScore: totalRubricScore,
+    };
+
     return {
       isCorrect,
+      scoreModifier: totalRubricScore,
       details: {
         targetEventId,
         selectedMechanism,
         supportingEvidence,
         hasCorroboratingClue,
+        isFalsePositive,
+        scoreBreakdown,
       }
     };
   }
@@ -1133,7 +1240,7 @@ export class Validator {
     config: Record<string, any>,
     currentState: Record<string, any>,
     actionPayload: {
-      action: 'SCAN_BASELINE' | 'FILTER_STREAM' | 'PATTERN_OVERLAY' | 'COMPARE_EVENTS' | 'DEEP_TRACE' | 'SET_HYPOTHESIS';
+      action: 'SCAN_BASELINE' | 'FILTER_STREAM' | 'PATTERN_OVERLAY' | 'COMPARE_EVENTS' | 'DEEP_TRACE' | 'SET_HYPOTHESIS' | 'REQUEST_HINT';
       [key: string]: any;
     }
   ): {
@@ -1151,6 +1258,7 @@ export class Validator {
       COMPARE_EVENTS: 2,
       DEEP_TRACE: 2,
       SET_HYPOTHESIS: 0,
+      REQUEST_HINT: Number(actionPayload.tier || 1) === 3 ? 3 : (Number(actionPayload.tier || 1) === 2 ? 2 : 1),
       ...(config.probeCosts || {}),
     };
 
@@ -1170,10 +1278,12 @@ export class Validator {
     let tokensRemaining = Number(currentState.actionTokensRemaining ?? config.actionBudget ?? 10);
     let tokensUsed = Number(currentState.tokensUsed ?? 0);
     const unlockedTraces: string[] = Array.isArray(currentState.unlockedTraces) ? [...currentState.unlockedTraces] : [];
+    const unlockedHints: number[] = Array.isArray(currentState.unlockedHints) ? [...currentState.unlockedHints] : [];
     let activeHypothesis = currentState.activeHypothesis || null;
     const overlayHistory: any[] = Array.isArray(currentState.overlayHistory) ? [...currentState.overlayHistory] : [];
     const clearedFalsePositives: string[] = Array.isArray(currentState.clearedFalsePositives) ? [...currentState.clearedFalsePositives] : [];
     const probeLog: any[] = Array.isArray(currentState.probeLog) ? [...currentState.probeLog] : [];
+    const actor = actionPayload.actorName || actionPayload.probedBy || (actionPayload.actor ? actionPayload.actor.name : undefined);
 
     if (tokensRemaining < cost) {
       return {
@@ -1216,6 +1326,7 @@ export class Validator {
         action: 'SCAN_BASELINE',
         target: baselineTarget,
         summary: `Baseline profile accessed for ${baselineTarget}`,
+        ...(actor ? { probedBy: actor } : {}),
         timestamp: Date.now(),
       });
     } else if (action === 'FILTER_STREAM') {
@@ -1254,6 +1365,7 @@ export class Validator {
         action: 'FILTER_STREAM',
         target: filterTarget,
         summary: `Stream filtered: ${matchingIds.length} events match`,
+        ...(actor ? { probedBy: actor } : {}),
         timestamp: Date.now(),
       });
     } else if (action === 'PATTERN_OVERLAY' || action === 'COMPARE_EVENTS') {
@@ -1356,6 +1468,7 @@ export class Validator {
         action: 'PATTERN_OVERLAY',
         target: selectedIds.join(', '),
         summary: correlationDetected ? 'Correlation Detected (Automated Beacon)' : 'Pattern Overlay (Normal variance)',
+        ...(actor ? { probedBy: actor } : {}),
         timestamp: Date.now(),
       });
     } else if (action === 'DEEP_TRACE') {
@@ -1408,6 +1521,7 @@ export class Validator {
         action: 'DEEP_TRACE',
         target: targetId,
         summary: `Trace on ${targetId}: ${trace.verifiedSource}`,
+        ...(actor ? { probedBy: actor } : {}),
         timestamp: Date.now(),
       });
     } else if (action === 'SET_HYPOTHESIS') {
@@ -1422,8 +1536,69 @@ export class Validator {
         action: 'SET_HYPOTHESIS',
         target: hypothesis,
         summary: `Hypothesis recorded: ${hypothesis}`,
+        ...(actor ? { probedBy: actor } : {}),
         timestamp: Date.now(),
       });
+    } else if (action === 'REQUEST_HINT') {
+      const tier = Number(actionPayload.tier || 1);
+      if (![1, 2, 3].includes(tier)) {
+        return {
+          valid: false,
+          error: 'Invalid hint tier requested. Allowed tiers are 1, 2, or 3.',
+          actionResult: null,
+          updatedState: currentState,
+        };
+      }
+
+      const HINTS: Record<number, { title: string; hint: string }> = {
+        1: {
+          title: 'TELEMETRY TRIAGE',
+          hint: 'Normal cluster database replication and cold storage backups cause huge legitimate payload spikes (e.g. EVT-08, EVT-14). Rogue covert channels typically operate under 1 MB to evade IDS alerts.',
+        },
+        2: {
+          title: 'CADENCE CORRELATION',
+          hint: 'Automated malware beacons communicate on exact mechanical wall-clock timers. Run Pattern Overlay between events to find matching timestamps with a strict delta of exactly 600.00 seconds.',
+        },
+        3: {
+          title: 'RELAY FORENSICS',
+          hint: 'EVT-11 and EVT-17 originate from worker-08 with identical 0.24 MB micro-payloads to destination "ext-staging-relay", which is completely missing from registered baseline relays.',
+        },
+      };
+
+      if (unlockedHints.includes(tier)) {
+        actionResult = {
+          type: 'HINT_RESULT',
+          tier,
+          cached: true,
+          ...HINTS[tier],
+        };
+      } else {
+        if (tokensRemaining < cost) {
+          return {
+            valid: false,
+            error: `Investigation token budget exhausted for hint tier ${tier}`,
+            actionResult: null,
+            updatedState: currentState,
+          };
+        }
+        tokensRemaining -= cost;
+        tokensUsed += cost;
+        unlockedHints.push(tier);
+        actionResult = {
+          type: 'HINT_RESULT',
+          tier,
+          cached: false,
+          ...HINTS[tier],
+        };
+        probeLog.push({
+          id: 'prb_' + Date.now(),
+          action: 'REQUEST_HINT',
+          target: `TIER_${tier}`,
+          summary: `Intelligence hint unlocked: Tier ${tier} (${HINTS[tier].title})`,
+          ...(actor ? { probedBy: actor } : {}),
+          timestamp: Date.now(),
+        });
+      }
     } else {
       return {
         valid: false,
@@ -1437,6 +1612,7 @@ export class Validator {
       actionTokensRemaining: tokensRemaining,
       tokensUsed,
       unlockedTraces,
+      unlockedHints,
       activeHypothesis,
       overlayHistory,
       clearedFalsePositives,
@@ -2494,6 +2670,415 @@ export class Validator {
       details: evaluation,
     };
   }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+  // THE WITNESS — Stage 1 Pure Validators
+  // Called directly by name (not through validate() switch), following the same
+  // pattern as evaluateWitnessQuery / calculateWitnessPartition.
+  // None of these methods read from or write to the database.
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Round 1: TIME FRACTURE
+   * Validates chronological ordering (accepting either relative order for the
+   * simultaneous pair CARD-R1-04/CARD-R1-05) and contradictory-card identification.
+   */
+  static validateTimeFracture(
+    config: WitnessTimeFractureConfig,
+    answer: WitnessTimeFractureAnswer
+  ): WitnessTimeFractureResult {
+    if (!config || !answer) {
+      return { isCorrect: false, timelineCorrect: false, contradictionCorrect: false,
+               scoreModifier: 0, details: { error: 'Missing config or answer' } };
+    }
+
+    const submitted: string[] = Array.isArray(answer.orderedCardIds) ? answer.orderedCardIds : [];
+    const canonical: string[] = Array.isArray(config.canonicalOrder) ? config.canonicalOrder : [];
+    const pair: [string, string] = Array.isArray(config.simultaneousPair) && config.simultaneousPair.length === 2
+      ? [String(config.simultaneousPair[0]), String(config.simultaneousPair[1])]
+      : ['CARD-R1-04', 'CARD-R1-05'];
+
+    if (submitted.length === 0 || submitted.length !== canonical.length) {
+      return { isCorrect: false, timelineCorrect: false, contradictionCorrect: false,
+               scoreModifier: 0, details: { error: 'Invalid card sequence length' } };
+    }
+
+    const uniqueSubmitted = new Set(submitted);
+    if (uniqueSubmitted.size !== submitted.length) {
+      return { isCorrect: false, timelineCorrect: false, contradictionCorrect: false,
+               scoreModifier: 0, details: { error: 'Duplicate card IDs in submission' } };
+    }
+
+    const timelineCorrect = Validator._checkTimeFractureOrder(submitted, canonical, pair);
+
+    const submittedContraCard = String(answer.contradictoryCardId || '').trim().toUpperCase();
+    const expectedContraCard  = String(config.contradictoryCardId || 'CARD-R1-04').trim().toUpperCase();
+    const submittedReasonKey  = String(answer.contradictionReasonKey || '').trim().toUpperCase();
+    const expectedReasonKey   = String(config.contradictionReasonKey || 'CLEARANCE_MISMATCH').trim().toUpperCase();
+    const contradictionCorrect = submittedContraCard === expectedContraCard && submittedReasonKey === expectedReasonKey;
+
+    const rawScore = (timelineCorrect ? 50 : 0) + (contradictionCorrect ? 50 : 0);
+    return {
+      isCorrect: timelineCorrect && contradictionCorrect,
+      timelineCorrect,
+      contradictionCorrect,
+      scoreModifier: rawScore,
+      details: { timelinePoints: timelineCorrect ? 50 : 0, contradictionPoints: contradictionCorrect ? 50 : 0 },
+    };
+  }
+
+  private static _checkTimeFractureOrder(
+    submitted: string[],
+    canonical: string[],
+    simultaneousPair: [string, string]
+  ): boolean {
+    const [pA, pB] = simultaneousPair.map(s => s.toUpperCase());
+    const canonUpper = canonical.map(s => s.toUpperCase());
+    const subUpper   = submitted.map(s => s.toUpperCase());
+
+    const canonSet = new Set(canonUpper);
+    const subSet   = new Set(subUpper);
+    if (canonSet.size !== subSet.size) return false;
+    for (const c of canonSet) { if (!subSet.has(c)) return false; }
+
+    const pos: Record<string, number> = {};
+    subUpper.forEach((id, i) => { pos[id] = i; });
+
+    for (let i = 0; i < canonUpper.length - 1; i++) {
+      const cur  = canonUpper[i];
+      const next = canonUpper[i + 1];
+      const isSimul = (cur === pA && next === pB) || (cur === pB && next === pA);
+      if (isSimul) continue;
+      if (pos[cur] >= pos[next]) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Round 2: LIAR PROTOCOL
+   * Validates per-statement tags and perjured-alibi identification.
+   * Perjured statement earns 12 tag pts; all others earn 8 pts each; perjury ID = 40 pts.
+   */
+  static validateLiarProtocol(
+    config: WitnessLiarProtocolConfig,
+    answer: WitnessLiarProtocolAnswer
+  ): WitnessLiarProtocolResult {
+    if (!config || !answer) {
+      return { isCorrect: false, taggingScore: 0, perjuryCorrect: false,
+               scoreModifier: 0, details: { error: 'Missing config or answer' } };
+    }
+
+    const answerKey: Record<string, string>    = config.statementAnswerKey || {};
+    const submittedTags: Record<string, string> = answer.statementTags || {};
+    const statementIds = Object.keys(answerKey);
+    const perjuredId = String(config.perjuredStatementId || 'ST-04').toUpperCase();
+
+    let taggingScore = 0;
+    let taggingCorrectCount = 0;
+    for (const id of statementIds) {
+      const exp = Validator._normalizeLiarTag(String(answerKey[id] || ''));
+      const sub = Validator._normalizeLiarTag(String(submittedTags[id] || ''));
+      if (exp === sub) {
+        taggingCorrectCount++;
+        taggingScore += id.toUpperCase() === perjuredId ? 12 : 8;
+      }
+    }
+
+    const submittedPerjuredId = String(answer.perjuredStatementId || '').toUpperCase().trim();
+    const submittedFactId     = String(answer.contradictingFactId  || '').toUpperCase().trim();
+    const expectedFactId      = String(config.perjuryContradictingFactId || 'FACT-D').toUpperCase().trim();
+    const perjuryCorrect = submittedPerjuredId === perjuredId && submittedFactId === expectedFactId;
+
+    const perjuryPoints = perjuryCorrect ? 40 : 0;
+    const rawScore = taggingScore + perjuryPoints;
+    return {
+      isCorrect: taggingCorrectCount === statementIds.length && perjuryCorrect,
+      taggingScore,
+      perjuryCorrect,
+      scoreModifier: rawScore,
+      details: { taggingCorrectCount, totalStatements: statementIds.length, perjuryPoints },
+    };
+  }
+
+  private static _normalizeLiarTag(tag: string): string {
+    const t = tag.replace(/[^A-Z_]/gi, '').toUpperCase();
+    if (t === 'VERIFIEDTRUE' || t === 'VERIFIED_TRUE' || t === 'TRUE') return 'VERIFIED_TRUE';
+    if (t === 'FALSE' || t === 'FALSELIE' || t === 'LIE') return 'FALSE';
+    if (t === 'UNVERIFIED' || t === 'UNVERIFIEDPLAUSIBLE' || t === 'PLAUSIBLE') return 'UNVERIFIED';
+    return t;
+  }
+
+  /**
+   * Round 3: BLACK BOX — pure gateway rule evaluator (server-authoritative).
+   * The rule table is hardcoded here and NEVER appears in Challenge.config.
+   */
+  static evaluateGatewayProbe(probe: WitnessGatewayProbeVector): WitnessGatewayProbeResult {
+    if (!probe) {
+      return { verdict: 'DENIED', statusCode: 'DENIED: INVALID_PROBE',
+               telemetryTrace: { latencyMs: 0, hopCount: 0, ingressNode: 'NONE',
+                                 egressNode: 'NONE', logMessage: 'Malformed probe vector.' } };
+    }
+
+    const dest     = String(probe.destinationZone  || '').toUpperCase();
+    const origin   = String(probe.originSubnet      || '').toUpperCase();
+    const protocol = String(probe.protocol          || '').toUpperCase();
+    const clearance= String(probe.clearanceHeader   || '').toUpperCase();
+    const ingress  = `INGRESS-GW-${origin.replace('VLAN-', '')}`;
+
+    // Rule 1: Dev Sandbox open to all
+    if (dest === 'VLAN-DEV-SANDBOX') {
+      return { verdict: 'PERMITTED', statusCode: 'PERMIT_DEV_OPEN',
+               telemetryTrace: { latencyMs: 8, hopCount: 1, ingressNode: ingress,
+                                 egressNode: 'DEV-SANDBOX-ROUTER',
+                                 logMessage: 'Sandbox ingress permitted: unrestricted test zone.' } };
+    }
+
+    // Rule 2: Testing Lab origin quarantined
+    if (origin === 'VLAN-TESTING-LAB') {
+      return { verdict: 'DENIED', statusCode: 'DENIED: UNTRUSTED_SOURCE_SUBNET',
+               telemetryTrace: { latencyMs: 2, hopCount: 0, ingressNode: 'INGRESS-FILTER',
+                                 egressNode: 'NONE',
+                                 logMessage: 'DENIED: UNTRUSTED_SOURCE_SUBNET [VLAN-TESTING-LAB traffic quarantined].' } };
+    }
+
+    // Rule 3: Core Admin zone
+    if (dest === 'VLAN-CORE-ADMIN') {
+      if (protocol === 'SSH_TUNNEL') {
+        return { verdict: 'DENIED', statusCode: 'DENIED: GATEWAY_PROTOCOL_FILTER',
+                 telemetryTrace: { latencyMs: 4, hopCount: 1, ingressNode: ingress, egressNode: 'CORE-FILTER',
+                                   logMessage: 'DENIED: GATEWAY_PROTOCOL_FILTER [Protocol SSH_TUNNEL rejected on CORE_ADMIN ingress].' } };
+      }
+      if (protocol === 'GRPC_TLS') {
+        if (origin === 'VLAN-ALPHA' || origin === 'VLAN-BETA') {
+          return { verdict: 'PERMITTED', statusCode: 'PERMIT_PRIVILEGED_MESH',
+                   telemetryTrace: { latencyMs: 14, hopCount: 3, ingressNode: ingress, egressNode: 'HSM-CORE-MESH',
+                                     logMessage: 'TLS handshake verified. 3-hop proxy tunnel established into VLAN-CORE-ADMIN.' } };
+        }
+        return { verdict: 'DENIED', statusCode: 'DENIED: UNTRUSTED_SOURCE_SUBNET',
+                 telemetryTrace: { latencyMs: 5, hopCount: 1, ingressNode: ingress, egressNode: 'CORE-FILTER',
+                                   logMessage: 'DENIED: UNTRUSTED_SOURCE_SUBNET [Origin subnet lacks mesh routing privilege].' } };
+      }
+      if (protocol === 'RAW_TCP') {
+        if (clearance === 'LEVEL_4') {
+          return { verdict: 'PERMITTED', statusCode: 'PERMIT_LEVEL4_AUTH',
+                   telemetryTrace: { latencyMs: 11, hopCount: 2, ingressNode: ingress, egressNode: 'HSM-CORE-MESH',
+                                     logMessage: 'Direct TCP socket accepted: Level 4 master authorization header validated.' } };
+        }
+        return { verdict: 'DENIED', statusCode: 'DENIED: INSUFFICIENT_SECURITY_CLEARANCE',
+                 telemetryTrace: { latencyMs: 3, hopCount: 1, ingressNode: ingress, egressNode: 'CORE-AUTH-FILTER',
+                                   logMessage: 'DENIED: INSUFFICIENT_SECURITY_CLEARANCE [RAW_TCP requires Clearance >= 4 on CORE_ADMIN].' } };
+      }
+    }
+
+    // Rule 4: Default Drop
+    return { verdict: 'DENIED', statusCode: 'DENIED: DEFAULT_ROUTE_DROP',
+             telemetryTrace: { latencyMs: 2, hopCount: 0, ingressNode: 'DEFAULT-EGRESS', egressNode: 'NONE',
+                               logMessage: 'DENIED: DEFAULT_ROUTE_DROP [Unhandled routing vector dropped].' } };
+  }
+
+  /**
+   * Round 3: BLACK BOX — full submission validator.
+   * Token budget enforcement is NOT done here (lives in the API route).
+   */
+  static validateBlackBox(
+    config: WitnessBlackBoxConfig,
+    answer: WitnessBlackBoxAnswer
+  ): WitnessBlackBoxResult {
+    if (!config || !answer) {
+      return { isCorrect: false, hypothesisCorrect: false, operativeCorrect: false,
+               scoreModifier: 0, details: { error: 'Missing config or answer' } };
+    }
+
+    const expectedHyp  = String(config.correctHypothesisId || 'HYPOTHESIS-2').trim().toUpperCase();
+    const expectedOp   = String(config.correctOperativeId  || 'SUSPECT-04').trim().toUpperCase();
+    const submittedHyp = String(answer.selectedHypothesisId   || '').trim().toUpperCase();
+    const submittedOp  = String(answer.identifiedOperativeId  || '').trim().toUpperCase();
+
+    const hypothesisCorrect = submittedHyp === expectedHyp;
+    const operativeCorrect  = submittedOp  === expectedOp;
+    const rawScore = (hypothesisCorrect ? 60 : 0) + (operativeCorrect ? 40 : 0);
+
+    return {
+      isCorrect: hypothesisCorrect && operativeCorrect,
+      hypothesisCorrect,
+      operativeCorrect,
+      scoreModifier: rawScore,
+      details: { hypothesisPoints: hypothesisCorrect ? 60 : 0, operativePoints: operativeCorrect ? 40 : 0 },
+    };
+  }
+
+  /**
+   * Round 4: CHAIN REACTION
+   * 10 pts per correct required edge (7 = 70 pts max) + 30 pts for zero distractor nodes used.
+   */
+  static validateChainReaction(
+    config: WitnessChainReactionConfig,
+    answer: WitnessChainReactionAnswer
+  ): WitnessChainReactionResult {
+    if (!config || !answer) {
+      return { isCorrect: false, correctEdgeCount: 0, distractorFree: false,
+               scoreModifier: 0, details: { error: 'Missing config or answer' } };
+    }
+
+    const required: Array<{ from: string; to: string }> = Array.isArray(config.requiredEdges)
+      ? config.requiredEdges : [];
+    const distractors: string[] = Array.isArray(config.distractorNodeIds)
+      ? config.distractorNodeIds.map(d => d.toUpperCase()) : [];
+    const submitted: Array<{ from: string; to: string }> = Array.isArray(answer.edges)
+      ? answer.edges : [];
+
+    const submittedEdgeSet = new Set(
+      submitted.map(e => `${String(e.from).toUpperCase()}->${String(e.to).toUpperCase()}`)
+    );
+
+    let correctEdgeCount = 0;
+    for (const edge of required) {
+      if (submittedEdgeSet.has(`${String(edge.from).toUpperCase()}->${String(edge.to).toUpperCase()}`)) {
+        correctEdgeCount++;
+      }
+    }
+
+    const usedNodes = new Set<string>();
+    for (const e of submitted) {
+      usedNodes.add(String(e.from).toUpperCase());
+      usedNodes.add(String(e.to).toUpperCase());
+    }
+    const distractorFree = !distractors.some(d => usedNodes.has(d));
+
+    const rawScore = correctEdgeCount * 10 + (distractorFree ? 30 : 0);
+    return {
+      isCorrect: correctEdgeCount === required.length && distractorFree,
+      correctEdgeCount,
+      distractorFree,
+      scoreModifier: rawScore,
+      details: { edgePoints: correctEdgeCount * 10, distractorPoints: distractorFree ? 30 : 0,
+                 totalRequiredEdges: required.length },
+    };
+  }
+
+  /**
+   * Round 5: PERFECT ACCUSATION
+   * 30 pts for correct culprit; 17.5 pts per correct pillar (4 = 70 pts max).
+   * Wrong culprit → 0 pts total. Duplicate card IDs → rejected without consuming an attempt.
+   */
+  static validatePerfectAccusation(
+    config: WitnessPerfectAccusationConfig,
+    answer: WitnessPerfectAccusationAnswer
+  ): WitnessPerfectAccusationResult {
+    if (!config || !answer) {
+      return { isCorrect: false, culpritCorrect: false, correctPillarCount: 0,
+               scoreModifier: 0, details: { error: 'Missing config or answer' } };
+    }
+
+    const assignments = answer.pillarAssignments || {};
+    const submittedCards = Object.values(assignments).map(v => String(v).toUpperCase().trim()).filter(c => c.length > 0);
+    if (new Set(submittedCards).size < submittedCards.length) {
+      return { isCorrect: false, culpritCorrect: false, correctPillarCount: 0, scoreModifier: 0,
+               details: { error: 'DUPLICATE_PILLAR_CARD', rejectedWithoutAttempt: true } };
+    }
+
+    const expectedCulprit  = String(config.correctCulpritId || 'SUSPECT-04').toUpperCase().trim();
+    const submittedCulprit = String(answer.accusedSuspectId  || '').toUpperCase().trim();
+    const culpritCorrect   = submittedCulprit === expectedCulprit;
+
+    if (!culpritCorrect) {
+      return { isCorrect: false, culpritCorrect: false, correctPillarCount: 0,
+               scoreModifier: 0, details: { culpritPoints: 0, pillarPoints: 0 } };
+    }
+
+    const pillarKey: Record<string, string> = config.pillarAnswerKey || {};
+    const slots = Object.keys(pillarKey);
+    let correctPillarCount = 0;
+    for (const slot of slots) {
+      const exp = String(pillarKey[slot]).toUpperCase().trim();
+      const sub = String(assignments[slot] || assignments[slot.toLowerCase()] || '').toUpperCase().trim();
+      if (sub === exp) correctPillarCount++;
+    }
+
+    const pillarPoints = correctPillarCount * 17.5;
+    const rawScore = 30 + pillarPoints;
+    return {
+      isCorrect: correctPillarCount === slots.length,
+      culpritCorrect,
+      correctPillarCount,
+      scoreModifier: rawScore,
+      details: { culpritPoints: 30, pillarPoints, totalSlots: slots.length },
+    };
+  }
+
+  /**
+   * Validate DATA_HUNT submission against node configuration.
+   * Normalizes whitespace and case while handling string/numeric values deliberately.
+   */
+  static validateDataHunt(context: ValidationContext): ValidationResult {
+    const cfg = context.challengeConfig || {};
+    const expected = cfg.correct !== undefined ? cfg.correct : (cfg.answer !== undefined ? cfg.answer : null);
+
+    if (expected === null || expected === undefined) {
+      return { isCorrect: false, details: { message: 'Challenge has no expected answer configured.' } };
+    }
+
+    const sub: any = context.submission;
+    if (sub === null || sub === undefined) {
+      return { isCorrect: false, details: { message: 'Empty submission' } };
+    }
+
+    let actualValue: any = sub;
+    if (typeof sub === 'object' && sub !== null && !Array.isArray(sub)) {
+      const subObj = sub as Record<string, any>;
+      if (subObj.answer !== undefined) actualValue = subObj.answer;
+      else if (subObj.value !== undefined) actualValue = subObj.value;
+      else if (subObj.query !== undefined) actualValue = subObj.query;
+      else if (subObj.selected !== undefined) actualValue = subObj.selected;
+    }
+
+    // Direct exact match
+    if (actualValue === expected) {
+      return {
+        isCorrect: true,
+        details: {
+          onSuccess: cfg.onSuccess || 'NODE VERIFIED',
+          field: cfg.field,
+          nodeCleared: true,
+        },
+      };
+    }
+
+    // Normalized string comparison (trim + case-insensitive)
+    const strActual = String(actualValue).trim().toLowerCase();
+    const strExpected = String(expected).trim().toLowerCase();
+    if (strActual === strExpected) {
+      return {
+        isCorrect: true,
+        details: {
+          onSuccess: cfg.onSuccess || 'NODE VERIFIED',
+          field: cfg.field,
+          nodeCleared: true,
+        },
+      };
+    }
+
+    // Deliberate numeric comparison (only if both are valid numbers and non-empty)
+    if (strActual !== '' && strExpected !== '' && !isNaN(Number(strActual)) && !isNaN(Number(strExpected))) {
+      if (Number(strActual) === Number(strExpected)) {
+        return {
+          isCorrect: true,
+          details: {
+            onSuccess: cfg.onSuccess || 'NODE VERIFIED',
+            field: cfg.field,
+            nodeCleared: true,
+          },
+        };
+      }
+    }
+
+    return {
+      isCorrect: false,
+      details: {
+        message: 'Query rejected: values do not match target anomaly signature.',
+      },
+    };
+  }
 }
 
 export interface DockNode {
@@ -2587,6 +3172,9 @@ export interface BugHuntValidationDetails {
 export function validateChallengeAnswer(challenge: any, answer: any): boolean {
   const config = challenge.config || {};
   
+  if (config.mechanic || config.suspects || config.canonicalOrder || config.statementAnswerKey || config.correctHypothesisId || config.requiredEdges || config.pillarAnswerKey) {
+    return Validator.validateTheWitness({ challengeConfig: config, submission: answer }).isCorrect;
+  }
   if (challenge.type === 'MULTIPLE_CHOICE' || challenge.type === 'MULTI_CHOICE' || Array.isArray(config.answer)) {
     return Validator.validate('MULTI_SELECT', { challengeConfig: config, submission: answer }).isCorrect;
   } else if (challenge.type === 'STATE_TRANSITION') {
@@ -2599,4 +3187,117 @@ export function validateChallengeAnswer(challenge: any, answer: any): boolean {
       submission: typeof answer === 'object' ? JSON.stringify(answer) : String(answer || '') 
     }).isCorrect;
   }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// THE WITNESS — Stage 1 Type Interfaces
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Round 1: TIME FRACTURE
+export interface WitnessTimeFractureConfig {
+  canonicalOrder: string[];
+  simultaneousPair: [string, string];
+  contradictoryCardId: string;
+  contradictionReasonKey: string;
+}
+export interface WitnessTimeFractureAnswer {
+  orderedCardIds: string[];
+  contradictoryCardId: string;
+  contradictionReasonKey: string;
+}
+export interface WitnessTimeFractureResult {
+  isCorrect: boolean;
+  timelineCorrect: boolean;
+  contradictionCorrect: boolean;
+  scoreModifier: number;
+  details: Record<string, any>;
+}
+
+// Round 2: LIAR PROTOCOL
+export interface WitnessLiarProtocolConfig {
+  statementAnswerKey: Record<string, 'VERIFIED_TRUE' | 'FALSE' | 'UNVERIFIED'>;
+  perjuredStatementId: string;
+  perjuryContradictingFactId: string;
+}
+export interface WitnessLiarProtocolAnswer {
+  statementTags: Record<string, string>;
+  perjuredStatementId: string;
+  contradictingFactId: string;
+}
+export interface WitnessLiarProtocolResult {
+  isCorrect: boolean;
+  taggingScore: number;
+  perjuryCorrect: boolean;
+  scoreModifier: number;
+  details: Record<string, any>;
+}
+
+// Round 3: BLACK BOX — probe vector
+export interface WitnessGatewayProbeVector {
+  originSubnet: 'VLAN-ALPHA' | 'VLAN-BETA' | 'VLAN-GAMMA' | 'VLAN-TESTING-LAB' | string;
+  protocol: 'GRPC_TLS' | 'RAW_TCP' | 'SSH_TUNNEL' | string;
+  destinationZone: 'VLAN-CORE-ADMIN' | 'VLAN-DEV-SANDBOX' | 'VLAN-CORP-DESKTOP' | string;
+  clearanceHeader: 'LEVEL_2' | 'LEVEL_3' | 'LEVEL_4' | string;
+}
+export interface WitnessGatewayProbeResult {
+  verdict: 'PERMITTED' | 'DENIED';
+  statusCode: string;
+  telemetryTrace: {
+    latencyMs: number;
+    hopCount: number;
+    ingressNode: string;
+    egressNode: string;
+    logMessage: string;
+  };
+}
+
+// Round 3: BLACK BOX — full submission
+export interface WitnessBlackBoxConfig {
+  correctHypothesisId: string;
+  correctOperativeId: string;
+  experimentTokenBudget?: number;
+}
+export interface WitnessBlackBoxAnswer {
+  selectedHypothesisId: string;
+  identifiedOperativeId: string;
+}
+export interface WitnessBlackBoxResult {
+  isCorrect: boolean;
+  hypothesisCorrect: boolean;
+  operativeCorrect: boolean;
+  scoreModifier: number;
+  details: Record<string, any>;
+}
+
+// Round 4: CHAIN REACTION
+export interface WitnessChainReactionConfig {
+  requiredEdges: Array<{ from: string; to: string }>;
+  distractorNodeIds: string[];
+}
+export interface WitnessChainReactionAnswer {
+  edges: Array<{ from: string; to: string }>;
+}
+export interface WitnessChainReactionResult {
+  isCorrect: boolean;
+  correctEdgeCount: number;
+  distractorFree: boolean;
+  scoreModifier: number;
+  details: Record<string, any>;
+}
+
+// Round 5: PERFECT ACCUSATION
+export interface WitnessPerfectAccusationConfig {
+  correctCulpritId: string;
+  pillarAnswerKey: Record<string, string>;
+}
+export interface WitnessPerfectAccusationAnswer {
+  accusedSuspectId: string;
+  pillarAssignments: Record<string, string>;
+}
+export interface WitnessPerfectAccusationResult {
+  isCorrect: boolean;
+  culpritCorrect: boolean;
+  correctPillarCount: number;
+  scoreModifier: number;
+  details: Record<string, any>;
 }

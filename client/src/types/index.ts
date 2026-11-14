@@ -2,7 +2,25 @@
 
 export type UserRole = 'PLAYER' | 'GAME_MASTER' | 'SUPER_ADMIN' | 'DESIGNER' | 'ADMIN';
 export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
-export type GameTemplate = 'QUIZ' | 'RAPID_FIRE' | 'CHAIN_REACTION' | 'DATA_HUNT' | 'LOGIC_HEIST' | 'BUG_HUNT' | 'THE_WITNESS' | 'ROGUE_SCANNER' | 'SILENT_MISSION' | 'SIGNAL_ROUTER' | 'THE_THRESHOLD';
+export type GameTemplate =
+  | 'QUIZ'
+  | 'RAPID_FIRE'
+  | 'THE_WITNESS'
+  | 'LOGIC_HEIST'
+  | 'ROGUE_SCANNER'
+  | 'SILENT_MISSION'
+  | 'SIGNAL_ROUTER'
+  | 'THE_THRESHOLD'
+  | 'BUG_HUNT'
+  | 'DATA_HUNT'
+  | 'CHAIN_REACTION'
+  | 'MATCH'
+  | 'ARRANGE'
+  | 'TEXT_INPUT'
+  | 'TREASURE_HUNT'
+  | 'TEAM_CHALLENGE'
+  | 'PACKET_RELAY'
+  | 'PROMPT_BATTLE';
 export type GameStatus = 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
 export type LeaderboardVisibility = 'HIDDEN' | 'LIVE' | 'FINAL';
 export type SessionState = 'LOBBY' | 'ROUND_ACTIVE' | 'SCORING' | 'LEADERBOARD' | 'PAUSED' | 'FINAL';
@@ -63,6 +81,7 @@ export interface Challenge {
   id: string;
   type: ChallengeType;
   prompt: string;
+  config?: any;
   options?: string[];
   answer: string | string[];
   points: number;
@@ -84,6 +103,7 @@ export interface SafeChallenge {
   id: string;
   type: ChallengeType;
   prompt: string;
+  config?: any;
   options?: string[];
   points: number;
   timerSecs: number;

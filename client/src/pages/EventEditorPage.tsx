@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import { DesignerLayout } from './DashboardPage';
 import { Play, Save, ChevronUp, ChevronDown, Trash2, Plus } from 'lucide-react';
 import type { Game } from '../types';
-import { TerminalInput, TerminalButton, TerminalBadge, TerminalBackButton } from '../components/ui';
+import { TerminalInput, TerminalButton, TerminalBackButton } from '../components/ui';
 
 export default function EventEditorPage() {
   const { id, clubId } = useParams<{ id: string, clubId?: string }>();
@@ -31,14 +31,14 @@ export default function EventEditorPage() {
   });
   const currentClub = clubs?.find((c: any) => c.id === clubId);
 
-  useEffect(() => {
-    if (event) {
-      setName(event.name);
-      setDescription(event.description || '');
-      setMode(event.mode);
-      setStatus(event.status);
-    }
-  }, [event]);
+  const [prevEventId, setPrevEventId] = useState<string | null>(null);
+  if (event && event.id !== prevEventId) {
+    setPrevEventId(event.id);
+    setName(event.name);
+    setDescription(event.description || '');
+    setMode(event.mode);
+    setStatus(event.status);
+  }
 
   const saveMutation = useMutation({
     mutationFn: (data: any) => api.put(`/events/${id}`, data),

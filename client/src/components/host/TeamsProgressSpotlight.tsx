@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Users, User, CheckCircle2, Wifi, Clock, Activity, AlertCircle } from 'lucide-react';
-import { MOTION_TOKENS, REDUCED_MOTION_TRANSITION } from '../../styles/motion';
+import { Users, User, CheckCircle2, Wifi } from 'lucide-react';
+import { REDUCED_MOTION_TRANSITION } from '../../styles/motion';
 
 export interface TeamsProgressSpotlightProps {
   isSpotlight: boolean;
@@ -36,7 +36,7 @@ export function TeamsProgressSpotlight({
   onlineConnections,
   currentChallengeIndex,
   totalQuestions,
-  challenges = [],
+  challenges: _challenges = [],
   state,
 }: TeamsProgressSpotlightProps) {
   const shouldReduceMotion = useReducedMotion();
@@ -107,7 +107,7 @@ export function TeamsProgressSpotlight({
           {Array.from({ length: totalQuestions }).map((_, qIdx) => {
             const isCompleted = qIdx < currentChallengeIndex;
             const isActive = qIdx === currentChallengeIndex && state.startsWith('QUESTION_');
-            const isUpcoming = qIdx > currentChallengeIndex;
+            const _isUpcoming = qIdx > currentChallengeIndex;
 
             return (
               <div

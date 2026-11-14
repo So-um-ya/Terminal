@@ -1,7 +1,10 @@
-import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { useAuth } from '../features/auth/AuthContext';
+import { useState, useEffect, useMemo } from 'react';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../features/auth/useAuth';
 import api from '../lib/api';
+import { AppShell } from '../components/shell';
+import { GameLibrary } from '../components/library/GameLibrary';
+import type { Game } from '../types';
 import {
   Shield,
   Gamepad2,
@@ -16,17 +19,13 @@ import {
   Sliders,
   Tv,
   Presentation,
-  Activity,
-  Terminal,
   Radio,
-  Zap,
-  ChevronRight,
   Eye,
   Trash2,
   Lock,
   X,
 } from 'lucide-react';
-import { TerminalPanel, TerminalButton, TerminalBadge } from '../components/ui';
+
 
 interface GmWorkspaceData {
   gm: {
@@ -100,16 +99,16 @@ function MetricCard({
 }) {
   return (
     <div
-      className="bg-[#0f1319] border border-[#2d3848] p-3 sm:p-4 relative flex flex-col gap-1.5 sm:gap-2 shadow-[4px_4px_0px_#000] min-w-0"
+      className="bg-[#0f1319] hover:bg-[#141b24] border border-[#2d3848] hover:border-[#48566a] p-3.5 sm:p-4 relative flex flex-col gap-1.5 sm:gap-2 shadow-[4px_4px_0px_#000] min-w-0 transition-colors"
       style={{ borderRadius: 0 }}>
       {/* accent bar */}
       <div className="absolute top-0 left-0 right-0 h-0.5" style={{ background: accent }} />
       <div className="flex items-center justify-between">
-        <span className="text-[9px] sm:text-[10px] font-bold tracking-[0.2em] text-[#5e6b7c] uppercase truncate">{label}</span>
-        <Icon size={13} style={{ color: accent }} className="shrink-0" />
+        <span className="text-[9px] sm:text-[10px] font-bold tracking-[0.2em] text-[#8b99aa] uppercase truncate">{label}</span>
+        <Icon size={14} style={{ color: accent }} className="shrink-0" />
       </div>
       <div className="font-black text-[clamp(1.4rem,4.5vw,2rem)] font-mono truncate" style={{ color: accent }}>{value}</div>
-      {sub && <div className="text-[8.5px] sm:text-[9px] text-[#3d4754] font-mono uppercase tracking-widest truncate">{sub}</div>}
+      {sub && <div className="text-[8.5px] sm:text-[9px] text-[#5e6b7c] font-mono uppercase tracking-widest truncate">{sub}</div>}
     </div>
   );
 }
@@ -117,13 +116,63 @@ function MetricCard({
 export default function GameMasterWorkspacePage() {
   const { user, logout, updateUser } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [data, setData] = useState<GmWorkspaceData | null>(null);
+  const [fullGames, setFullGames] = useState<Game[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState<'sessions' | 'events' | 'games'>('sessions');
+  const [activeTab, setActiveTab] = useState<'sessions' | 'events' | 'games' | 'students'>('sessions');
+  const [studentSearchQuery, setStudentSearchQuery] = useState('');
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [tick, setTick] = useState(0);
+
+  // Aggregate student roster across all GM sessions
+  const allRosterStudents = useMemo(() => {
+    if (!data?.sessions) return [];
+    const map = new Map<string, any>();
+    data.sessions.forEach(s => {
+      (s.leaderboard || []).forEach(p => {
+        if (!map.has(p.userId)) {
+          map.set(p.userId, {
+            ...p,
+            sessionsCount: 1,
+            totalScore: p.score || 0,
+            recentSession: s.roomCode,
+            recentGame: s.gameName
+          });
+        } else {
+          const existing = map.get(p.userId)!;
+          existing.sessionsCount += 1;
+          existing.totalScore += (p.score || 0);
+        }
+      });
+    });
+    return Array.from(map.values());
+  }, [data?.sessions]);
+
+  // Filter roster by search query
+  const filteredRosterStudents = useMemo(() => {
+    if (!studentSearchQuery.trim()) return allRosterStudents;
+    const q = studentSearchQuery.toLowerCase();
+    return allRosterStudents.filter(s => 
+      s.name?.toLowerCase().includes(q) || 
+      s.usn?.toLowerCase().includes(q) || 
+      s.email?.toLowerCase().includes(q)
+    );
+  }, [allRosterStudents, studentSearchQuery]);
+
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (tab === 'sessions' || tab === 'events' || tab === 'games' || tab === 'students') {
+      setActiveTab(tab as any);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    const iv = setInterval(() => setTick(t => (t + 1) % 1000), 600);
+    return () => clearInterval(iv);
+  }, []);
 
   // Delete Game state
   const [gameToDelete, setGameToDelete] = useState<{ id: string; name: string } | null>(null);
@@ -139,21 +188,16 @@ export default function GameMasterWorkspacePage() {
   const [pwError, setPwError] = useState('');
   const [pwSuccess, setPwSuccess] = useState('');
 
-  useEffect(() => {
-    const id = setInterval(() => setTick(t => t + 1), 800);
-    return () => clearInterval(id);
-  }, []);
-
-  useEffect(() => {
-    if (user && user.role === 'PLAYER') navigate('/terminal');
-  }, [user, navigate]);
-
   const loadWorkspace = async () => {
-    setLoading(true);
-    setError('');
     try {
-      const res = await api.get('/workspace/gm');
+      const [res, gamesRes] = await Promise.all([
+        api.get('/workspace/gm'),
+        api.get('/games').catch(() => ({ data: { games: [] } })),
+      ]);
       setData(res.data);
+      if (gamesRes?.data?.games) {
+        setFullGames(gamesRes.data.games);
+      }
       if (res.data.sessions && res.data.sessions.length > 0 && !expandedSessionId) {
         setExpandedSessionId(res.data.sessions[0].id);
       }
@@ -164,7 +208,31 @@ export default function GameMasterWorkspacePage() {
     }
   };
 
-  useEffect(() => { loadWorkspace(); }, []);
+  useEffect(() => {
+    let mounted = true;
+    Promise.all([
+      api.get('/workspace/gm'),
+      api.get('/games').catch(() => ({ data: { games: [] } })),
+    ])
+      .then(([res, gamesRes]) => {
+        if (!mounted) return;
+        setData(res.data);
+        if (gamesRes?.data?.games) {
+          setFullGames(gamesRes.data.games);
+        }
+        if (res.data.sessions && res.data.sessions.length > 0 && !expandedSessionId) {
+          setExpandedSessionId(res.data.sessions[0].id);
+        }
+      })
+      .catch((err: any) => {
+        if (!mounted) return;
+        setError(err.response?.data?.error || 'Failed to load Game Master workspace.');
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+    return () => { mounted = false; };
+  }, [expandedSessionId]);
 
   const handleLaunchSession = async (eventId: string) => {
     setActionLoading(true);
@@ -250,76 +318,8 @@ export default function GameMasterWorkspacePage() {
   const activeSessions = data?.sessions.filter(s => s.status.includes('ACTIVE') || s.status === 'LOBBY') || [];
 
   return (
-    <div
-      className="min-h-screen bg-[#050608] text-[#e6edf3] font-mono flex flex-col relative"
-      style={{ fontFamily: "'JetBrains Mono', monospace" }}>
-
-      {/* ── Cyber Grid ─── */}
-      <div style={{
-        position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 0,
-        backgroundImage: 'linear-gradient(rgba(0,255,204,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(0,255,204,0.025) 1px, transparent 1px)',
-        backgroundSize: '40px 40px',
-      }} />
-
-      {/* ── TOP HEADER BAR ─── */}
-      <header
-        className="relative z-20 w-full bg-[#0a0c10] border-b-2 border-[#1a222e] px-4 sm:px-6 py-3 flex items-center justify-between shadow-[0_2px_0px_#000]"
-        style={{ borderRadius: 0 }}>
-        {/* Left: Identity */}
-        <div className="flex items-center gap-4">
-          <div className="w-8 h-8 bg-[#00ffcc] flex items-center justify-center border-2 border-black shadow-[2px_2px_0px_#000]" style={{ borderRadius: 0 }}>
-            <span className="text-black font-black text-sm font-mono">&gt;_</span>
-          </div>
-          <div>
-            <div className="font-black text-sm tracking-widest text-white" style={{ fontFamily: "'Orbitron', monospace" }}>
-              TERMINAL <span className="text-[#00ffcc]">GM</span>
-            </div>
-            <div className="text-[9px] text-[#5e6b7c] tracking-[0.2em] font-mono uppercase">
-              // GAME_MASTER_WORKSPACE {cursor}
-            </div>
-          </div>
-        </div>
-
-        {/* Right: Controls */}
-        <div className="flex items-center gap-2">
-          {/* Active session pulse */}
-          {activeSessions.length > 0 && (
-            <div className="hidden sm:flex items-center gap-1.5 text-[10px] font-bold tracking-widest px-2.5 py-1.5 border border-[rgba(255,0,127,0.5)] text-[#ff007f] bg-[rgba(255,0,127,0.07)]" style={{ borderRadius: 0 }}>
-              <span className="w-1.5 h-1.5 bg-[#ff007f] rounded-full animate-pulse" />
-              <span>{activeSessions.length} LIVE SESSION{activeSessions.length > 1 ? 'S' : ''}</span>
-            </div>
-          )}
-
-          <button
-            onClick={loadWorkspace}
-            disabled={loading}
-            className="flex items-center gap-1.5 text-[10px] font-bold tracking-widest px-2.5 py-1.5 border border-[#2d3848] text-[#8b99aa] bg-[#161c24] hover:text-white hover:border-[#48566a] transition-all"
-            style={{ borderRadius: 0 }}>
-            <RefreshCw size={11} className={loading ? 'animate-spin' : ''} />
-            <span className="hidden sm:inline">SYNC</span>
-          </button>
-
-          {(user?.role === 'ADMIN' || user?.role === 'SUPER_ADMIN') && (
-            <Link to="/admin">
-              <button className="flex items-center gap-1.5 text-[10px] font-bold tracking-widest px-2.5 py-1.5 border border-[rgba(168,85,247,0.5)] text-[#a855f7] bg-[rgba(168,85,247,0.07)] hover:bg-[rgba(168,85,247,0.15)] transition-all" style={{ borderRadius: 0 }}>
-                <Shield size={11} />
-                <span className="hidden sm:inline">ROOT ADMIN</span>
-              </button>
-            </Link>
-          )}
-
-          <button
-            onClick={logout}
-            className="flex items-center gap-1.5 text-[10px] font-bold tracking-widest px-2.5 py-1.5 border border-[rgba(255,51,102,0.4)] text-[#ff3366] bg-[rgba(255,51,102,0.07)] hover:bg-[rgba(255,51,102,0.15)] transition-all"
-            style={{ borderRadius: 0 }}>
-            <LogOut size={11} />
-            <span className="hidden sm:inline">LOGOUT</span>
-          </button>
-        </div>
-      </header>
-
-      {/* ── MAIN CONTENT ─── */}
-      <main className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6 flex-1">
+    <AppShell activeSessionCount={activeSessions.length}>
+      <div className="w-full max-w-7xl mx-auto flex flex-col gap-6">
 
         {/* ── OPERATOR IDENTITY STRIP ─── */}
         <div
@@ -420,22 +420,25 @@ export default function GameMasterWorkspacePage() {
             {/* ── NAV TABS + QUICK ACTIONS ─── */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#1a222e] pb-0">
               {/* Tabs */}
-              <div className="flex items-center gap-0">
+              <div className="flex items-center gap-0" role="tablist" aria-label="Game Master Views">
                 {([
                   { key: 'sessions', label: `SESSIONS (${data?.sessions.length || 0})`, icon: Sliders },
                   { key: 'events', label: `EVENTS (${data?.events.length || 0})`, icon: Calendar },
                   { key: 'games', label: `GAMES (${data?.games.length || 0})`, icon: Gamepad2 },
+                  { key: 'students', label: `ROSTER (${allRosterStudents.length})`, icon: Users },
                 ] as const).map(tab => (
                   <button
                     key={tab.key}
+                    role="tab"
+                    aria-selected={activeTab === tab.key}
                     onClick={() => setActiveTab(tab.key)}
-                    className={`flex items-center gap-1.5 px-4 py-2.5 text-[10px] font-black tracking-widest border-t border-l border-r transition-all cursor-pointer ${
+                    className={`term-touch-target min-h-[44px] flex items-center gap-2 px-4 py-2.5 text-[10px] font-black tracking-widest border-t border-l border-r transition-all cursor-pointer term-focus-ring ${
                       activeTab === tab.key
                         ? 'bg-[#00ffcc] text-black border-[#00ffcc] shadow-[2px_0px_0px_#000,-1px_0px_0px_#000]'
-                        : 'bg-[#0f1319] text-[#5e6b7c] border-[#1a222e] hover:text-white hover:bg-[#161c24]'
+                        : 'bg-[#0f1319] text-[#8b99aa] border-[#1a222e] hover:text-white hover:bg-[#161c24]'
                     }`}
                     style={{ borderRadius: 0, marginBottom: '-2px' }}>
-                    <tab.icon size={11} />
+                    <tab.icon size={12} />
                     <span className="hidden sm:inline">{tab.label}</span>
                     <span className="sm:hidden">{tab.key.toUpperCase()}</span>
                   </button>
@@ -443,16 +446,16 @@ export default function GameMasterWorkspacePage() {
               </div>
 
               {/* Quick actions */}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 mb-1">
                 <Link to="/clubs">
-                  <button className="flex items-center gap-1.5 text-[10px] font-bold tracking-widest px-3 py-2 border border-[#2d3848] text-[#8b99aa] bg-[#0f1319] hover:text-white hover:border-[#48566a] transition-all" style={{ borderRadius: 0 }}>
-                    <Users size={11} />
+                  <button className="term-touch-target min-h-[44px] flex items-center gap-1.5 text-[10px] font-bold tracking-widest px-3.5 py-2 border border-[#2d3848] text-[#8b99aa] bg-[#0f1319] hover:text-white hover:border-[#48566a] transition-all term-focus-ring cursor-pointer" style={{ borderRadius: 0 }}>
+                    <Users size={12} />
                     <span className="hidden sm:inline">CLUB PORTAL</span>
                   </button>
                 </Link>
                 <Link to="/games/new">
-                  <button className="flex items-center gap-1.5 text-[10px] font-black tracking-widest px-3 py-2 border-2 border-black bg-[#00ffcc] text-black shadow-[2px_2px_0px_#000] hover:bg-[#00ffd5] active:translate-x-0.5 active:translate-y-0.5 transition-all" style={{ borderRadius: 0 }}>
-                    <Plus size={11} />
+                  <button className="term-touch-target min-h-[44px] flex items-center gap-1.5 text-[10px] font-black tracking-widest px-3.5 py-2 border-2 border-black bg-[#00ffcc] text-black shadow-[2px_2px_0px_#000] hover:bg-[#00ffd5] active:translate-x-0.5 active:translate-y-0.5 transition-all term-focus-ring cursor-pointer" style={{ borderRadius: 0 }}>
+                    <Plus size={12} />
                     <span>NEW GAME</span>
                   </button>
                 </Link>
@@ -497,29 +500,30 @@ export default function GameMasterWorkspacePage() {
                               </span>
                             </div>
 
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-2">
                               <Link to={`/sessions/${s.roomCode}/host`}>
-                                <button className="flex items-center gap-1 text-[9px] font-black px-2.5 py-1.5 bg-[#00ffcc] text-black border-2 border-black shadow-[2px_2px_0px_#000] hover:bg-[#00ffd5] transition-all" style={{ borderRadius: 0 }}>
-                                  <Play size={9} fill="currentColor" />
+                                <button className="term-touch-target min-h-[38px] flex items-center gap-1.5 text-[10px] font-black px-3.5 py-1.5 bg-[#00ffcc] text-black border-2 border-black shadow-[2px_2px_0px_#000] hover:bg-[#00ffd5] transition-all term-focus-ring cursor-pointer" style={{ borderRadius: 0 }}>
+                                  <Play size={11} fill="currentColor" />
                                   HOST
                                 </button>
                               </Link>
                               <Link to={`/stage/${s.roomCode}`} target="_blank">
-                                <button className="flex items-center gap-1 text-[9px] font-bold px-2.5 py-1.5 border border-[#2d3848] text-[#8b99aa] bg-[#0f1319] hover:text-white hover:border-[#48566a] transition-all" style={{ borderRadius: 0 }}>
-                                  <Tv size={9} />
+                                <button className="term-touch-target min-h-[38px] flex items-center gap-1.5 text-[10px] font-bold px-3 py-1.5 border border-[#2d3848] text-[#8b99aa] bg-[#0f1319] hover:text-white hover:border-[#48566a] transition-all term-focus-ring cursor-pointer" style={{ borderRadius: 0 }}>
+                                  <Tv size={11} />
                                   STAGE
                                 </button>
                               </Link>
                               <Link to={`/presenter/${s.roomCode}`} target="_blank">
-                                <button className="flex items-center gap-1 text-[9px] font-bold px-2.5 py-1.5 border border-[#2d3848] text-[#8b99aa] bg-[#0f1319] hover:text-white hover:border-[#48566a] transition-all" style={{ borderRadius: 0 }}>
-                                  <Presentation size={9} />
+                                <button className="term-touch-target min-h-[38px] flex items-center gap-1.5 text-[10px] font-bold px-3 py-1.5 border border-[#2d3848] text-[#8b99aa] bg-[#0f1319] hover:text-white hover:border-[#48566a] transition-all term-focus-ring cursor-pointer" style={{ borderRadius: 0 }}>
+                                  <Presentation size={11} />
                                   PRESENTER
                                 </button>
                               </Link>
                               <button
                                 onClick={() => setExpandedSessionId(isExpanded ? null : s.id)}
-                                className="flex items-center gap-1 text-[9px] font-bold px-2.5 py-1.5 border border-[rgba(0,255,204,0.3)] text-[#00ffcc] bg-[rgba(0,255,204,0.05)] hover:bg-[rgba(0,255,204,0.1)] transition-all" style={{ borderRadius: 0 }}>
-                                <Eye size={9} />
+                                aria-expanded={isExpanded}
+                                className="term-touch-target min-h-[38px] flex items-center gap-1.5 text-[10px] font-bold px-3 py-1.5 border border-[rgba(0,255,204,0.3)] text-[#00ffcc] bg-[rgba(0,255,204,0.05)] hover:bg-[rgba(0,255,204,0.1)] transition-all term-focus-ring cursor-pointer" style={{ borderRadius: 0 }}>
+                                <Eye size={11} />
                                 {isExpanded ? 'HIDE' : 'BOARD'}
                               </button>
                             </div>
@@ -565,13 +569,13 @@ export default function GameMasterWorkspacePage() {
                                         <tr key={p.playerId} className="hover:bg-[#161c24] transition-colors">
                                           <td className="p-2.5 text-center font-black text-sm">
                                             {p.rank === 1 ? (
-                                              <span className="text-[#fcce0a]">🥇 1</span>
+                                              <span className="text-[#fcce0a] font-black font-mono">#1</span>
                                             ) : p.rank === 2 ? (
-                                              <span className="text-[#c0c0c0]">🥈 2</span>
+                                              <span className="text-[#c0c0c0] font-black font-mono">#2</span>
                                             ) : p.rank === 3 ? (
-                                              <span className="text-[#cd7f32]">🥉 3</span>
+                                              <span className="text-[#cd7f32] font-black font-mono">#3</span>
                                             ) : (
-                                              <span className="text-[#5e6b7c]">#{p.rank}</span>
+                                              <span className="text-[#5e6b7c] font-mono">#{p.rank}</span>
                                             )}
                                           </td>
                                           <td className="p-2.5 font-bold text-white">{p.name}</td>
@@ -665,96 +669,123 @@ export default function GameMasterWorkspacePage() {
             {/* ── TAB: GAMES ─── */}
             {activeTab === 'games' && (
               <div className="flex flex-col gap-4">
-                {deleteSuccess && (
-                  <div className="p-3 bg-[rgba(63,185,80,0.1)] border-2 border-[#3fb950] text-[#3fb950] text-xs font-mono font-bold flex items-center justify-between shadow-[2px_2px_0px_#000]" style={{ borderRadius: 0 }}>
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 size={16} />
-                      <span>{deleteSuccess}</span>
-                    </div>
-                    <button onClick={() => setDeleteSuccess(null)} className="text-[#3fb950] hover:text-white cursor-pointer">
-                      <X size={14} />
-                    </button>
-                  </div>
-                )}
+                <GameLibrary
+                  games={fullGames.length > 0 ? fullGames : (data?.games as any[] || [])}
+                  isLoading={loading}
+                  onRefresh={loadWorkspace}
+                />
+              </div>
+            )}
 
-                {(!data?.games || data.games.length === 0) ? (
-                  <div className="bg-[#0f1319] border border-[#1a222e] p-12 text-center shadow-[4px_4px_0px_#000]" style={{ borderRadius: 0 }}>
-                    <Gamepad2 size={32} className="mx-auto text-[#3d4754] mb-4" />
-                    <div className="text-sm font-black text-[#5e6b7c] uppercase mb-2">NO GAMES DESIGNED</div>
-                    <p className="text-xs text-[#3d4754] mb-5">Create Quiz, Bug Hunt, Logic Heist, or Threshold game modules.</p>
-                    <Link to="/games/new">
-                      <button className="text-[10px] font-black px-4 py-2.5 bg-[#00ffcc] text-black border-2 border-black shadow-[2px_2px_0px_#000] hover:bg-[#00ffd5] transition-all" style={{ borderRadius: 0 }}>
-                        CREATE YOUR FIRST GAME
-                      </button>
-                    </Link>
+            {/* ── TAB: STUDENTS (STUDENT ROSTER & AUTHORIZATION) ─── */}
+            {activeTab === 'students' && (
+              <div className="flex flex-col gap-4 font-mono">
+                {/* Roster Controls & Search Header */}
+                <div className="bg-[#0f1319] border border-[#1a222e] p-4 flex flex-wrap items-center justify-between gap-4 shadow-[3px_3px_0px_#000]" style={{ borderRadius: 0 }}>
+                  <div className="flex items-center gap-3">
+                    <div className="p-2.5 bg-[#00ffcc]/10 border border-[#00ffcc]/40 text-[#00ffcc]">
+                      <Users size={20} />
+                    </div>
+                    <div>
+                      <div className="text-sm font-black text-white uppercase tracking-wider">
+                        STUDENT PARTICIPANT ROSTER & ACCESS CONTROL
+                      </div>
+                      <div className="text-[11px] text-[#8b99aa]">
+                        Verify student credentials, track cumulative session scores, and grant game access.
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={studentSearchQuery}
+                      onChange={(e) => setStudentSearchQuery(e.target.value)}
+                      placeholder="Filter by Name, USN, or Email..."
+                      className="px-3 py-2 bg-[#080b0f] border border-[#2d3848] text-xs text-white focus:outline-none focus:border-[#00ffcc] w-64"
+                      style={{ borderRadius: 0 }}
+                    />
+                  </div>
+                </div>
+
+                {/* Roster Data Table */}
+                {filteredRosterStudents.length === 0 ? (
+                  <div className="bg-[#0f1319] border border-[#1a222e] p-12 text-center text-xs text-[#5e6b7c] shadow-[4px_4px_0px_#000]" style={{ borderRadius: 0 }}>
+                    // NO STUDENT RECORDS FOUND
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {data.games.map(g => (
-                      <div key={g.id} className="bg-[#0f1319] border border-[#2d3848] shadow-[4px_4px_0px_#000] relative flex flex-col" style={{ borderRadius: 0 }}>
-                        <div className="bg-[#161c24] border-b border-[#1a222e] px-4 py-2 flex items-center justify-between">
-                          <span className="text-[9px] text-[#a855f7] font-bold tracking-[0.2em] uppercase">// {g.template}</span>
-                          <span className={`text-[9px] font-bold tracking-widest px-2 py-0.5 border ${
-                            g.status === 'PUBLISHED'
-                              ? 'border-[rgba(63,185,80,0.4)] text-[#3fb950] bg-[rgba(63,185,80,0.08)]'
-                              : 'border-[#1a222e] text-[#5e6b7c]'
-                          }`} style={{ borderRadius: 0 }}>{g.status}</span>
-                        </div>
-                        <div className="p-4 flex-1">
-                          <h3 className="font-black text-sm text-white mb-3">{g.name}</h3>
-                          <div className="flex gap-4 text-xs text-[#5e6b7c]">
-                            <span>Questions: <strong className="text-[#00ffcc]">{g.challengeCount}</strong></span>
-                            <span>Hosted: <strong className="text-[#3fb950]">{g.sessionCount}</strong></span>
-                          </div>
-                        </div>
-                        <div className="px-4 pb-4 pt-2 border-t border-[#1a222e] flex items-center gap-2">
-                          <Link to={`/clubs/default/games/${g.id}/edit`} className="flex-1">
-                            <button className="w-full text-[10px] font-bold px-3 py-2 border border-[#2d3848] text-[#8b99aa] bg-[#161c24] hover:text-white hover:border-[#48566a] transition-all cursor-pointer" style={{ borderRadius: 0 }}>
-                              EDIT QUESTIONS
-                            </button>
-                          </Link>
-                          <Link to={`/clubs/default/games/${g.id}/host`}>
-                            <button className="text-[10px] font-black px-3 py-2 bg-[#00ffcc] text-black border-2 border-black shadow-[2px_2px_0px_#000] hover:bg-[#00ffd5] transition-all cursor-pointer" style={{ borderRadius: 0 }}>
-                              HOST
-                            </button>
-                          </Link>
-                          <button
-                            type="button"
-                            aria-label={`Delete game ${g.name}`}
-                            title={`Delete game ${g.name}`}
-                            onClick={() => {
-                              setDeleteError(null);
-                              setGameToDelete({ id: g.id, name: g.name });
-                            }}
-                            className="px-2.5 py-2 border border-[#2d3848] text-[#f85149] bg-[#161c24] hover:bg-[rgba(248,81,73,0.15)] hover:border-[#f85149] transition-all flex items-center justify-center shrink-0 cursor-pointer"
-                            style={{ borderRadius: 0 }}>
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                  <div className="border border-[#1a222e] bg-[#0a0c10] overflow-x-auto shadow-[4px_4px_0px_#000]" style={{ borderRadius: 0 }}>
+                    <table className="w-full text-left text-xs border-collapse font-mono">
+                      <thead>
+                        <tr className="bg-[#121822] text-[#8b99aa] border-b border-[#1b2432] uppercase text-[10px] tracking-wider">
+                          <th className="p-3">Operative / Student</th>
+                          <th className="p-3">USN / Identifier</th>
+                          <th className="p-3">Email Address</th>
+                          <th className="p-3 text-center">Sessions Joined</th>
+                          <th className="p-3 text-right">Points Yield</th>
+                          <th className="p-3 text-center">Authorization Status</th>
+                          <th className="p-3 text-right">Session Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#16202c]">
+                        {filteredRosterStudents.map((student, idx) => (
+                          <tr key={student.userId || idx} className="hover:bg-[#0f151f] transition-colors">
+                            <td className="p-3 font-bold text-white flex items-center gap-2">
+                              <span className="w-2 h-2 rounded-full bg-[#00ffcc]" />
+                              <span>{student.name}</span>
+                            </td>
+                            <td className="p-3 text-[#00ffcc] font-bold">{student.usn || 'N/A'}</td>
+                            <td className="p-3 text-[#8b99aa]">{student.email}</td>
+                            <td className="p-3 text-center text-zinc-300 font-bold">{student.sessionsCount || 1}</td>
+                            <td className="p-3 text-right font-black text-[#00ffcc]">{student.totalScore || 0} PTS</td>
+                            <td className="p-3 text-center">
+                              <span className="px-2 py-0.5 text-[9px] font-black tracking-widest uppercase border bg-[#00ffcc]/10 text-[#00ffcc] border-[#00ffcc]/40">
+                                AUTHORIZED
+                              </span>
+                            </td>
+                            <td className="p-3 text-right">
+                              {activeSessions.length > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(`${window.location.origin}/play/${activeSessions[0].roomCode}`);
+                                    alert(`Direct player link copied for room ${activeSessions[0].roomCode}!`);
+                                  }}
+                                  className="px-2.5 py-1 text-[10px] font-black uppercase tracking-wider bg-[#162233] text-[#00ffcc] border border-[#00ffcc]/40 hover:bg-[#00ffcc] hover:text-black transition-all cursor-pointer"
+                                  style={{ borderRadius: 0 }}
+                                >
+                                  INVITE // {activeSessions[0].roomCode}
+                                </button>
+                              ) : (
+                                <span className="text-[10px] text-[#4a5568]">STANDBY</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 )}
               </div>
             )}
           </>
         )}
-      </main>
+      </div>
 
       {/* ── DELETE GAME CONFIRMATION MODAL ─── */}
       {gameToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs font-mono">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs font-mono" role="dialog" aria-modal="true" aria-labelledby="delete-game-title">
           <div className="w-full max-w-md bg-[#0a0c10] border-2 border-[#f85149] shadow-[6px_6px_0px_#f85149] p-5 sm:p-6 flex flex-col gap-4 relative animate-in fade-in zoom-in-95 duration-150" style={{ borderRadius: 0 }}>
             <div className="flex items-center justify-between border-b border-[#2d3848] pb-3">
               <div className="flex items-center gap-2 text-[#f85149]">
                 <AlertCircle size={18} />
-                <span className="text-xs font-black tracking-widest uppercase">// DANGER ZONE — CONFIRM DELETION</span>
+                <span id="delete-game-title" className="text-xs font-black tracking-widest uppercase">// DANGER ZONE — CONFIRM DELETION</span>
               </div>
               <button
                 onClick={() => { if (!deleteLoading) { setGameToDelete(null); setDeleteError(null); } }}
                 disabled={deleteLoading}
                 aria-label="Close dialog"
-                className="text-[#5e6b7c] hover:text-white cursor-pointer disabled:opacity-40">
+                className="term-touch-target min-w-[44px] min-h-[44px] text-[#5e6b7c] hover:text-white cursor-pointer disabled:opacity-40 term-focus-ring">
                 <X size={16} />
               </button>
             </div>
@@ -765,7 +796,7 @@ export default function GameMasterWorkspacePage() {
                 {gameToDelete.name}
               </div>
               <div className="text-[11px] text-[#f85149] leading-relaxed mt-1">
-                ⚠️ This action is permanent and cannot be undone. All questions and game configurations will be permanently purged.
+                This action is permanent and cannot be undone. All questions and game configurations will be permanently purged.
               </div>
               <div className="text-[10px] text-[#5e6b7c] mt-0.5">
                 * Note: Only unplayed games with no recorded submissions, active sessions, or gameplay history may be deleted.
@@ -784,7 +815,7 @@ export default function GameMasterWorkspacePage() {
                 type="button"
                 onClick={() => { setGameToDelete(null); setDeleteError(null); }}
                 disabled={deleteLoading}
-                className="px-4 py-2 text-xs font-bold text-[#8b99aa] border border-[#2d3848] bg-[#161c24] hover:text-white hover:border-[#48566a] transition-all cursor-pointer disabled:opacity-40"
+                className="term-touch-target min-h-[44px] px-5 py-2 text-xs font-bold text-[#8b99aa] border border-[#2d3848] bg-[#161c24] hover:text-white hover:border-[#48566a] transition-all cursor-pointer disabled:opacity-40 term-focus-ring"
                 style={{ borderRadius: 0 }}>
                 CANCEL
               </button>
@@ -792,7 +823,7 @@ export default function GameMasterWorkspacePage() {
                 type="button"
                 onClick={() => handleDeleteGame(gameToDelete.id)}
                 disabled={deleteLoading}
-                className="px-4 py-2 text-xs font-black text-white bg-[#da3633] border-2 border-black shadow-[2px_2px_0px_#000] hover:bg-[#b62324] transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                className="term-touch-target min-h-[44px] px-5 py-2 text-xs font-black text-white bg-[#da3633] border-2 border-black shadow-[2px_2px_0px_#000] hover:bg-[#b62324] transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 term-focus-ring"
                 style={{ borderRadius: 0 }}>
                 {deleteLoading ? (
                   <>
@@ -915,19 +946,6 @@ export default function GameMasterWorkspacePage() {
         </div>
       )}
 
-      {/* ── FOOTER STATUS BAR ─── */}
-      <footer className="relative z-20 w-full bg-[#0a0c10] border-t border-[#1a222e] px-4 py-1.5 flex items-center justify-between text-[9px] font-mono text-[#3d4754]">
-        <div className="flex items-center gap-3">
-          <span className="text-[#00ffcc]">GM_WORKSPACE</span>
-          <span>•</span>
-          <span>ROLE: GAME_MASTER</span>
-          {data && <><span>•</span><span>{data.sessions.length} SESSION(S) TOTAL</span></>}
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="w-1.5 h-1.5 bg-[#3fb950] rounded-full animate-pulse" />
-          <span className="text-[#3fb950]">SYSTEM NOMINAL</span>
-        </div>
-      </footer>
-    </div>
+    </AppShell>
   );
 }

@@ -68,6 +68,32 @@ export function setupSocketHandlers(io: Server): void {
   });
 
   io.on('connection', (socket: Socket) => {
+    // Defense-in-depth: Fail-closed socket mutation firewall for dedicated QA read-only mode
+    if (process.env.TERMINAL_QA_READ_ONLY_MODE === 'true' && process.env.NODE_ENV !== 'production') {
+      const MUTATING_SOCKET_EVENTS = new Set([
+        'player:join',
+        'player:dock_action',
+        'host:change_status',
+        'host:select_game',
+        'host:select_challenge',
+        'host:replay_game',
+        'host:skip_game',
+        'host:end_event',
+        'host:random_game',
+        'host:set_stage_mode',
+        'team:send_message'
+      ]);
+
+      socket.use(([event]: any, next: (err?: Error) => void) => {
+        if (typeof event === 'string' && MUTATING_SOCKET_EVENTS.has(event)) {
+          console.warn(`🛡️ [QA Isolation] Blocked mutating socket event at boundary: ${event}`);
+          socket.emit('error', { message: `Socket event '${event}' is disabled in QA read-only mode.` });
+          return;
+        }
+        next();
+      });
+    }
+
     const userId = socket.data.userId;
     console.log(`[Socket] Connected: ${socket.id}, User: ${userId}`);
 
@@ -152,6 +178,12 @@ export function setupSocketHandlers(io: Server): void {
     // ── PLAYER JOINS ─────────────────────────────────────────────────────
     socket.on('player:join', async (data: { roomCode?: string; sessionCode?: string }) => {
       try {
+        if (process.env.TERMINAL_QA_READ_ONLY_MODE === 'true' && process.env.NODE_ENV !== 'production') {
+          console.log('🛡️ [QA Isolation] Student socket joining suppressed in TERMINAL_QA_READ_ONLY_MODE.');
+          socket.emit('error', { message: 'Student gameplay mutations are disabled in QA read-only mode.' });
+          return;
+        }
+
         const roomCode = data?.roomCode || data?.sessionCode;
         if (!roomCode) {
           socket.emit('error', { message: 'roomCode is required' });
@@ -213,6 +245,8 @@ export function setupSocketHandlers(io: Server): void {
         }
 
         socket.join(`session:${code}`);
+        socket.join(`user:${userId}`);
+        socket.join(`player:${sessionPlayer.id}`);
         socket.data.role = 'PLAYER';
         socket.data.roomCode = code;
         socket.data.sessionId = sessionPlayer.sessionId;
@@ -241,10 +275,12 @@ export function setupSocketHandlers(io: Server): void {
             if (teamMember) {
               teamUpdateData.teamId = teamMember.teamId;
               socket.join(`team:${teamMember.teamId}`);
+              socket.join(`session:${code}:team:${teamMember.teamId}`);
               socket.data.teamId = teamMember.teamId;
             }
           } else {
             socket.join(`team:${sessionPlayer.teamId}`);
+            socket.join(`session:${code}:team:${sessionPlayer.teamId}`);
             socket.data.teamId = sessionPlayer.teamId;
           }
         }
@@ -780,6 +816,9 @@ export function setupSocketHandlers(io: Server): void {
 
       const teamId = membership.teamId;
       socket.join(`team:${teamId}`);
+      if (socket.data.roomCode) {
+        socket.join(`session:${socket.data.roomCode}:team:${teamId}`);
+      }
       socket.data.teamId = teamId;
 
       socket.emit('team:joined', {
@@ -917,15 +956,19 @@ export function setupSocketHandlers(io: Server): void {
       }
 
       if (socket.data.role === 'PLAYER' && socket.data.sessionPlayerId) {
-        await prisma.sessionPlayer.update({
-          where: { id: socket.data.sessionPlayerId },
-          data: { status: 'DISCONNECTED' },
-        }).catch(() => {});
+        if (process.env.TERMINAL_QA_READ_ONLY_MODE === 'true' && process.env.NODE_ENV !== 'production') {
+          console.log('🛡️ [QA Isolation] Disconnect database mutation suppressed in TERMINAL_QA_READ_ONLY_MODE.');
+        } else {
+          await prisma.sessionPlayer.update({
+            where: { id: socket.data.sessionPlayerId },
+            data: { status: 'DISCONNECTED' },
+          }).catch(() => {});
 
-        const code = socket.data.roomCode;
-        if (code) {
-          const state = await getSessionState(code);
-          io.to(`session:${code}`).emit('session_state_update', state);
+          const code = socket.data.roomCode;
+          if (code) {
+            const state = await getSessionState(code);
+            io.to(`session:${code}`).emit('session_state_update', state);
+          }
         }
       }
     });
@@ -933,5 +976,9 @@ export function setupSocketHandlers(io: Server): void {
 
   // ONE restart-safe question expiration sweep for the whole process
   // (authoritative deadline = persisted Session.questionEndsAt).
-  startQuestionSweep(io);
+  if (process.env.TERMINAL_QA_READ_ONLY_MODE === 'true' && process.env.NODE_ENV !== 'production') {
+    console.log('🛡️ [QA Isolation] TERMINAL_QA_READ_ONLY_MODE is enabled. Background question sweep worker disabled.');
+  } else {
+    startQuestionSweep(io);
+  }
 }

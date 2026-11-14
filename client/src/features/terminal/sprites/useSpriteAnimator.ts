@@ -27,86 +27,92 @@ export function useSpriteAnimator(
     onComplete,
   } = options;
 
+  const optionsRef = useRef(options);
+  useEffect(() => {
+    optionsRef.current = options;
+  });
+
   const [frameIndex, setFrameIndex] = useState(0);
+  const [animator, setAnimator] = useState<SpriteAnimator | null>(null);
   const animatorRef = useRef<SpriteAnimator | null>(null);
 
-  // Initialize animator
+  // Initialize animator instance once on mount
   useEffect(() => {
-    const compiledAnimation = getSpriteAnimation(animation);
+    const initial = optionsRef.current;
+    const compiledAnimation = getSpriteAnimation(initial.animation || 'loading');
 
-    const animator = new SpriteAnimator({
+    const instance = new SpriteAnimator({
       animation: compiledAnimation,
-      fps,
-      loop,
-      paused,
-      onComplete,
+      fps: initial.fps,
+      loop: initial.loop,
+      paused: initial.paused,
+      onComplete: initial.onComplete,
       onFrame: (idx) => setFrameIndex(idx),
     });
 
-    animatorRef.current = animator;
-    if (canvasRef.current) {
-      animator.attachCanvas(canvasRef.current);
-      animator.start();
-    }
+    animatorRef.current = instance;
+    setAnimator(instance);
 
     return () => {
-      animator.destroy();
+      instance.destroy();
       animatorRef.current = null;
+      setAnimator(null);
     };
-  }, []); // mounted once
+  }, []);
 
   // Canvas element attachment
   useEffect(() => {
-    if (animatorRef.current && canvasRef.current) {
-      animatorRef.current.attachCanvas(canvasRef.current);
+    const el = canvasRef.current;
+    if (animator && el) {
+      animator.attachCanvas(el);
       if (!paused) {
-        animatorRef.current.start();
+        animator.start();
       }
     }
-  }, [canvasRef.current]);
+  }, [animator, canvasRef, paused]);
 
   // Reactive animation change
   useEffect(() => {
-    if (animatorRef.current) {
+    if (animator) {
       const compiledAnimation = getSpriteAnimation(animation);
-      animatorRef.current.setAnimation(compiledAnimation);
-      if (fps !== undefined) animatorRef.current.setFps(fps);
-      if (loop !== undefined) animatorRef.current.setLoop(loop);
-      animatorRef.current.reset();
+      animator.setAnimation(compiledAnimation);
+      if (fps !== undefined) animator.setFps(fps);
+      if (loop !== undefined) animator.setLoop(loop);
+      animator.reset();
     }
-  }, [animation]);
+  }, [animator, animation, fps, loop]);
 
   // Reactive FPS
   useEffect(() => {
-    if (animatorRef.current && fps !== undefined) {
-      animatorRef.current.setFps(fps);
+    if (animator && fps !== undefined) {
+      animator.setFps(fps);
     }
-  }, [fps]);
+  }, [animator, fps]);
 
   // Reactive Loop
   useEffect(() => {
-    if (animatorRef.current && loop !== undefined) {
-      animatorRef.current.setLoop(loop);
+    if (animator && loop !== undefined) {
+      animator.setLoop(loop);
     }
-  }, [loop]);
+  }, [animator, loop]);
 
   // Reactive Paused
   useEffect(() => {
-    if (animatorRef.current) {
-      animatorRef.current.setPaused(paused);
+    if (animator) {
+      animator.setPaused(paused);
     }
-  }, [paused]);
+  }, [animator, paused]);
 
   // Reactive onComplete
   useEffect(() => {
-    if (animatorRef.current) {
-      animatorRef.current.setOnComplete(onComplete);
+    if (animator) {
+      animator.setOnComplete(onComplete);
     }
-  }, [onComplete]);
+  }, [animator, onComplete]);
 
   return {
     frameIndex,
-    animator: animatorRef.current,
+    animator,
     reset: () => animatorRef.current?.reset(),
     pause: () => animatorRef.current?.setPaused(true),
     resume: () => animatorRef.current?.setPaused(false),

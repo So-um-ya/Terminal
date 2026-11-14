@@ -1,6 +1,6 @@
 import React from 'react';
 import { PanelFrame } from './PanelFrame';
-import { History, Clock, Hash, Gamepad2 } from 'lucide-react';
+import { History, Hash } from 'lucide-react';
 
 interface HistoryPanelProps {
   data: any;

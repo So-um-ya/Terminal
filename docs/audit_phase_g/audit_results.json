@@ -1,0 +1,161 @@
+{
+  "timestamp": "2026-11-03T03:30:00.438Z",
+  "viewportsTested": [
+    "1920x1080",
+    "1366x768",
+    "390x844"
+  ],
+  "routes": {},
+  "sidebarStability": {
+    "1920x1080": {
+      "boxInitial": {
+        "x": 0,
+        "y": 56,
+        "width": 256,
+        "height": 1024
+      },
+      "boxScrolled": {
+        "x": 0,
+        "y": 56,
+        "width": 256,
+        "height": 1024
+      },
+      "isStable": true
+    },
+    "1366x768": {
+      "boxInitial": {
+        "x": 0,
+        "y": 56,
+        "width": 256,
+        "height": 712
+      },
+      "boxScrolled": {
+        "x": 0,
+        "y": 56,
+        "width": 256,
+        "height": 712
+      },
+      "isStable": true
+    }
+  },
+  "authoringInspection": {
+    "QUIZ": {
+      "editorType": "Visual Question Form & Timers",
+      "elementsRendered": false,
+      "status": "VERIFIED_VISUAL"
+    },
+    "DATA_HUNT": {
+      "editorType": "Visual Data Clue & Schema Editor (DataHuntEditor)",
+      "elementsRendered": false,
+      "status": "VERIFIED_VISUAL"
+    },
+    "ROGUE_SCANNER": {
+      "editorType": "ScenarioChallengeEditor (JSON / Preset YAML with validation)",
+      "hasJsonTextarea": false,
+      "status": "FUNCTIONAL_JSON_EDITOR"
+    },
+    "THE_WITNESS": {
+      "editorType": "Witness Visual Graph & Dossier Editor",
+      "elementsRendered": true,
+      "status": "VERIFIED_VISUAL"
+    }
+  },
+  "gameplayInspection": {},
+  "consoleErrors": [
+    {
+      "viewport": "1920x1080",
+      "url": "http://localhost:5173/games/test_quiz_game_001/edit",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "1920x1080",
+      "url": "http://localhost:5173/games/test_quiz_game_001/edit",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "1920x1080",
+      "url": "http://localhost:5173/games/cmvy3ci6v0002yax26qjrse76/edit",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "1920x1080",
+      "url": "http://localhost:5173/games/cmvy3ci6v0002yax26qjrse76/edit",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "1920x1080",
+      "url": "http://localhost:5173/play/UYFR9",
+      "text": "Failed to load resource: the server responded with a status of 400 (Bad Request)"
+    },
+    {
+      "viewport": "1366x768",
+      "url": "http://localhost:5173/games/test_quiz_game_001/edit",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "1366x768",
+      "url": "http://localhost:5173/games/test_quiz_game_001/edit",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "1366x768",
+      "url": "http://localhost:5173/games/cmvy3ci6v0002yax26qjrse76/edit",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "1366x768",
+      "url": "http://localhost:5173/games/cmvy3ci6v0002yax26qjrse76/edit",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "1366x768",
+      "url": "http://localhost:5173/play/UYFR9",
+      "text": "Failed to load resource: the server responded with a status of 400 (Bad Request)"
+    },
+    {
+      "viewport": "1366x768",
+      "url": "http://localhost:5173/clubs/cmvtoq7h60004onvqwhsnmeau",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "1366x768",
+      "url": "http://localhost:5173/clubs/cmvtoq7h60004onvqwhsnmeau",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "1366x768",
+      "url": "http://localhost:5173/clubs/cmvtoq7h60004onvqwhsnmeau",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "1366x768",
+      "url": "http://localhost:5173/clubs/cmvtoq7h60004onvqwhsnmeau",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "390x844",
+      "url": "http://localhost:5173/games/test_quiz_game_001/edit",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "390x844",
+      "url": "http://localhost:5173/games/test_quiz_game_001/edit",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "390x844",
+      "url": "http://localhost:5173/games/cmvy3ci6v0002yax26qjrse76/edit",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "390x844",
+      "url": "http://localhost:5173/games/cmvy3ci6v0002yax26qjrse76/edit",
+      "text": "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+    },
+    {
+      "viewport": "390x844",
+      "url": "http://localhost:5173/play/UYFR9",
+      "text": "Failed to load resource: the server responded with a status of 400 (Bad Request)"
+    }
+  ]
+}

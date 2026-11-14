@@ -1,43 +1,42 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { useAuth } from '../features/auth/AuthContext';
-import { disconnectSocket } from '../lib/socket';
-import { TerminalBackButton } from '../components/ui/TerminalBackButton';
-import { 
-  ShieldCheck, 
-  Users, 
-  UserCheck, 
-  Clock, 
-  Search, 
-  Terminal, 
-  RefreshCw, 
-  CheckCircle2, 
-  XCircle, 
-  Database,
-  Filter,
-  LogOut,
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../features/auth/useAuth';
+import {
+  ShieldCheck,
+  Users,
+  Clock,
+  Search,
+  Terminal,
+  RefreshCw,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   AlertTriangle,
   Download,
   Mail,
   FileText,
-  Sliders,
-  Settings,
   Activity,
   Send,
   Eye,
   Edit2,
   Ban,
   Unlock,
-  Check,
   X,
   FileSpreadsheet,
-  Layers,
-  FolderOpen
 } from 'lucide-react';
 import api from '../lib/api';
-import { TerminalModal, TerminalButton, TerminalBadge, TerminalInput, TerminalPanel } from '../components/ui';
+import { TerminalModal, TerminalButton, TerminalBadge, TerminalInput } from '../components/ui';
+import { AdminSidebar, type AdminTab } from '../components/admin/AdminSidebar';
+import { AdminTopBar } from '../components/admin/AdminTopBar';
+import { AdminMetricCard } from '../components/admin/AdminMetricCard';
+import { PixelConfetti } from '../components/admin/PixelConfetti';
+import {
+  AstronautIllustration,
+  StickerCrown,
+  StickerSprayTag,
+  DoodleSparkle,
+  HazardTapeStrip,
+} from '../components/admin/NeonArcadeArtwork';
 
 interface AdminStats {
   totalStudents: number;
@@ -52,8 +51,6 @@ interface AdminStats {
   totalClubs: number;
 }
 
-type AdminTab = 'USERS' | 'CONTENT' | 'MESSAGING' | 'REPORTS' | 'AUDIT_LOGS' | 'SYSTEM_CONTROLS';
-
 export default function AdminPage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -63,7 +60,6 @@ export default function AdminPage() {
   // Global Search state
   const [globalSearch, setGlobalSearch] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
-  const [searchLoading, setSearchLoading] = useState(false);
 
   // User Management state
   const [target, setTarget] = useState<'students' | 'gamemasters' | 'users'>('students');
@@ -89,8 +85,7 @@ export default function AdminPage() {
   // Content Management state
   const [contentType, setContentType] = useState<'clubs' | 'games' | 'events' | 'challenges'>('games');
   const [contentList, setContentList] = useState<any[]>([]);
-  const [contentLoading, setContentLoading] = useState(false);
-  const [editingContent, setEditingContent] = useState<any | null>(null);
+    const [editingContent, setEditingContent] = useState<any | null>(null);
 
   // Direct Messaging state
   const [messageRecipient, setMessageRecipient] = useState<any | null>(null);
@@ -108,7 +103,6 @@ export default function AdminPage() {
   // Audit Logs state
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [auditFilterAction, setAuditFilterAction] = useState('');
-  const [auditLoading, setAuditLoading] = useState(false);
 
   // System Controls state
   const [systemSettings, setSystemSettings] = useState<Record<string, string>>({
@@ -122,6 +116,14 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+  // Neon Arcade UI State
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [confettiActive, setConfettiActive] = useState(false);
+
+  const triggerCelebration = useCallback(() => {
+    setConfettiActive(true);
+  }, []);
 
   // Student Performance Drawer
   const [studentPerf, setStudentPerf] = useState<any | null>(null);
@@ -139,14 +141,6 @@ export default function AdminPage() {
     minScore: '',
     maxScore: '',
     search: '',
-  });
-  const [exportSheets, setExportSheets] = useState({
-    students: true,
-    gamePerformance: true,
-    gameSummary: true,
-    teams: true,
-    clubs: true,
-    participation: true,
   });
 
   // Verify administrator role from validated session
@@ -168,6 +162,7 @@ export default function AdminPage() {
 
   // Run parameterized query on users/students/GMs
   const executeQuery = useCallback(async (overrides?: { target?: 'students' | 'gamemasters' | 'users'; filters?: any[]; page?: number }) => {
+    await Promise.resolve();
     setLoading(true);
     setFeedback(null);
     try {
@@ -211,15 +206,13 @@ export default function AdminPage() {
 
   // Fetch content list
   const fetchContent = useCallback(async (type: 'clubs' | 'games' | 'events' | 'challenges') => {
-    setContentLoading(true);
-    try {
+        try {
       const res = await api.get(`/admin/content/${type}`);
       setContentList(res.data.items || []);
-    } catch (err: any) {
+    } catch {
       setFeedback({ message: 'Failed to fetch content', type: 'error' });
     } finally {
-      setContentLoading(false);
-    }
+          }
   }, []);
 
   // Fetch reports list
@@ -235,16 +228,14 @@ export default function AdminPage() {
 
   // Fetch audit logs
   const fetchAuditLogs = useCallback(async (action?: string) => {
-    setAuditLoading(true);
-    try {
+        try {
       const params = action ? `?action=${action}` : '';
       const res = await api.get(`/admin/audit-logs${params}`);
       setAuditLogs(res.data.logs || []);
     } catch (err: any) {
       console.error('Failed to fetch audit logs', err);
     } finally {
-      setAuditLoading(false);
-    }
+          }
   }, []);
 
   // Fetch system settings
@@ -261,13 +252,23 @@ export default function AdminPage() {
 
   // Initial load
   useEffect(() => {
-    fetchStats();
-    if (activeTab === 'USERS') executeQuery();
-    else if (activeTab === 'CONTENT') fetchContent(contentType);
-    else if (activeTab === 'REPORTS') fetchReports(reportFilterStatus);
-    else if (activeTab === 'AUDIT_LOGS') fetchAuditLogs(auditFilterAction);
-    else if (activeTab === 'SYSTEM_CONTROLS') fetchSystemSettings();
-  }, [activeTab, fetchStats, executeQuery, fetchContent, fetchReports, fetchAuditLogs, fetchSystemSettings, contentType, reportFilterStatus, auditFilterAction]);
+    let active = true;
+    const init = async () => {
+      try {
+        const res = await api.get('/admin/stats');
+        if (active) setStats(res.data);
+      } catch (err: any) {
+        console.error('Failed to fetch admin stats', err);
+      }
+      if (activeTab === 'USERS') await executeQuery();
+      else if (activeTab === 'CONTENT') await fetchContent(contentType);
+      else if (activeTab === 'REPORTS') await fetchReports(reportFilterStatus);
+      else if (activeTab === 'AUDIT_LOGS') await fetchAuditLogs(auditFilterAction);
+      else if (activeTab === 'SYSTEM_CONTROLS') await fetchSystemSettings();
+    };
+    init();
+    return () => { active = false; };
+  }, [activeTab, executeQuery, fetchContent, fetchReports, fetchAuditLogs, fetchSystemSettings, contentType, reportFilterStatus, auditFilterAction]);
 
   // Global search runner
   async function handleGlobalSearch(term: string) {
@@ -276,15 +277,13 @@ export default function AdminPage() {
       setSearchResults([]);
       return;
     }
-    setSearchLoading(true);
-    try {
+        try {
       const res = await api.get(`/admin/search?q=${encodeURIComponent(term.trim())}`);
       setSearchResults(res.data.results || []);
     } catch (err: any) {
       console.error('Search failed', err);
     } finally {
-      setSearchLoading(false);
-    }
+          }
   }
 
   // Open user details & timeline
@@ -295,7 +294,7 @@ export default function AdminPage() {
       setTimelineLoading(true);
       const timeRes = await api.get(`/admin/users/${userId}/timeline`);
       setUserTimeline(timeRes.data.timeline || []);
-    } catch (err: any) {
+    } catch {
       setFeedback({ message: 'Failed to open user details', type: 'error' });
     } finally {
       setTimelineLoading(false);
@@ -332,6 +331,7 @@ export default function AdminPage() {
     try {
       await api.patch(`/admin/users/${userId}/status`, data);
       setFeedback({ message: note || 'User status updated successfully', type: 'success' });
+      triggerCelebration();
       executeQuery();
       fetchStats();
       if (selectedUser?.id === userId) {
@@ -354,6 +354,7 @@ export default function AdminPage() {
         action,
       });
       setFeedback({ message: res.data.message || `Applied ${action} to ${res.data.updatedCount} users`, type: 'success' });
+      triggerCelebration();
       setBulkActionModal(null);
       setSelectedUserIds([]);
       executeQuery();
@@ -381,7 +382,7 @@ export default function AdminPage() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-    } catch (err: any) {
+    } catch {
       setFeedback({ message: 'Excel export generation failed', type: 'error' });
     }
   }
@@ -393,7 +394,7 @@ export default function AdminPage() {
     try {
       const res = await api.get(`/admin/students/${userId}/performance`);
       setStudentPerf(res.data);
-    } catch (err: any) {
+    } catch {
       setFeedback({ message: 'Failed to load student performance data', type: 'error' });
     } finally {
       setStudentPerfLoading(false);
@@ -485,7 +486,7 @@ export default function AdminPage() {
       await api.patch(`/admin/content/${contentType}/${id}/toggle`);
       setFeedback({ message: 'Content status toggled successfully', type: 'success' });
       fetchContent(contentType);
-    } catch (err: any) {
+    } catch {
       setFeedback({ message: 'Failed to toggle status', type: 'error' });
     }
   }
@@ -498,10 +499,11 @@ export default function AdminPage() {
         internalNotes: notes !== undefined ? notes : internalNoteInput,
       });
       setFeedback({ message: `Report marked as ${status}`, type: 'success' });
+      triggerCelebration();
       setSelectedReport(null);
       fetchReports(reportFilterStatus);
       fetchStats();
-    } catch (err: any) {
+    } catch {
       setFeedback({ message: 'Failed to update report', type: 'error' });
     }
   }
@@ -514,7 +516,8 @@ export default function AdminPage() {
       await api.post('/admin/system-settings', { key, value: newValue });
       setSystemSettings(prev => ({ ...prev, [key]: newValue }));
       setFeedback({ message: `System setting '${key}' updated to ${newValue.toUpperCase()}`, type: 'success' });
-    } catch (err: any) {
+      triggerCelebration();
+    } catch {
       setFeedback({ message: 'Failed to update setting', type: 'error' });
     } finally {
       setSavingSetting(false);
@@ -526,177 +529,181 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#050608] text-[#e6edf3] flex flex-col font-mono" style={{ fontFamily: "'JetBrains Mono', monospace" }}>
-      {/* Cyber Grid */}
+    <div className="h-screen w-screen bg-[#050608] text-[#e6edf3] flex flex-col font-mono relative overflow-hidden" style={{ fontFamily: "'JetBrains Mono', monospace" }}>
+      {/* Background Cyber Grid & Ambient Twinkling Doodles */}
       <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 0, backgroundImage: 'linear-gradient(rgba(0,255,204,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(0,255,204,0.02) 1px, transparent 1px)', backgroundSize: '40px 40px' }} />
-      {/* ── ROOT ADMIN NAVBAR ── */}
-      <header className="relative z-50 w-full bg-[#0a0c10] border-b-2 border-[#1a222e] px-4 sm:px-6 py-0 flex flex-wrap items-center justify-between gap-3 shadow-[0_2px_0px_#000]" style={{ minHeight: 52, borderRadius: 0 }}>
-        {/* Left: Brand */}
-        <div className="flex items-center gap-3 py-2">
-          <div className="w-8 h-8 bg-[#ff3366] flex items-center justify-center border-2 border-black shadow-[2px_2px_0px_#000]" style={{ borderRadius: 0 }}>
-            <span className="text-white font-black text-xs font-mono">R</span>
-          </div>
-          <div>
-            <div className="font-black text-sm tracking-widest text-white" style={{ fontFamily: "'Orbitron', monospace" }}>
-              TERMINAL <span className="text-[#ff3366]">ADMIN</span>
-            </div>
-            <div className="text-[9px] text-[#5e6b7c] font-mono tracking-[0.2em] uppercase">// ROOT_SINGLETON • SERVER-ENFORCED</div>
-          </div>
-          <span className="hidden sm:inline text-[9px] font-black px-2 py-0.5 border border-[rgba(255,51,102,0.5)] text-[#ff3366] bg-[rgba(255,51,102,0.08)] tracking-widest" style={{ borderRadius: 0 }}>SUPERADMIN</span>
-        </div>
+      <DoodleSparkle size={18} color="#00ffcc" className="fixed top-20 right-12 z-0 hidden lg:block opacity-40 pointer-events-none" />
+      <DoodleSparkle size={14} color="#ff007f" className="fixed bottom-24 right-20 z-0 hidden lg:block opacity-30 pointer-events-none" />
+      <DoodleSparkle size={16} color="#fcee0a" className="fixed top-1/2 left-80 z-0 hidden xl:block opacity-25 pointer-events-none" />
 
-        {/* Center: Global Search */}
-        <div className="relative w-full sm:w-72 order-last sm:order-none py-2">
-          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5e6b7c]" />
-          <input
-            type="text"
-            placeholder="Search students, GMs, events, games..."
-            value={globalSearch}
-            onChange={(e) => handleGlobalSearch(e.target.value)}
-            className="w-full bg-[#050608] border border-[#1a222e] text-[11px] font-mono pl-9 pr-3 py-1.5 text-[#e6edf3] placeholder-[#3d4754] focus:border-[rgba(0,255,204,0.5)] outline-none"
-            style={{ borderRadius: 0 }}
-          />
-          {searchResults.length > 0 && (
-            <div className="absolute top-full left-0 right-0 mt-1 bg-[#0a0c10] border-2 border-[rgba(0,255,204,0.4)] shadow-[4px_4px_0px_#000] z-50 max-h-72 overflow-y-auto" style={{ borderRadius: 0 }}>
-              {searchResults.map((r, i) => (
-                <div
-                  key={i}
-                  onClick={() => {
-                    if (r.linkType === 'user') openUserDetail(r.id);
-                    else if (r.linkType === 'game' || r.linkType === 'event') setActiveTab('CONTENT');
-                    else if (r.linkType === 'report') setActiveTab('REPORTS');
-                    setSearchResults([]);
-                  }}
-                  className="p-2.5 border-b border-[#1a222e] hover:bg-[#161c24] cursor-pointer font-mono text-xs flex items-center justify-between transition-colors"
-                >
-                  <div>
-                    <div className="text-[#00ffcc] font-bold text-[11px]">{r.title}</div>
-                    <div className="text-[#5e6b7c] text-[9px]">{r.subtitle}</div>
-                  </div>
-                  <span className="text-[9px] px-1.5 py-0.5 border border-[#2d3848] text-[#8b99aa] uppercase" style={{ borderRadius: 0 }}>{r.category}</span>
+      {/* Confirmed Action Success Celebration Confetti */}
+      <PixelConfetti active={confettiActive} onComplete={() => setConfettiActive(false)} />
+
+      {/* Top Utility Bar */}
+      <AdminTopBar
+        globalSearch={globalSearch}
+        onSearchChange={handleGlobalSearch}
+        searchResults={searchResults}
+        onSelectSearchResult={(r) => {
+          if (r.linkType === 'user') openUserDetail(r.id);
+          else if (r.linkType === 'game' || r.linkType === 'event') setActiveTab('CONTENT');
+          else if (r.linkType === 'report') setActiveTab('REPORTS');
+          setSearchResults([]);
+        }}
+        onRefresh={() => {
+          fetchStats();
+          if (activeTab === 'USERS') executeQuery();
+        }}
+        isRefreshing={loading}
+        onLogout={handleLogout}
+        maintenanceMode={systemSettings.maintenance_mode === 'true'}
+        adminUsername={user?.username || 'root'}
+      />
+
+      {/* Main Split Layout: Fixed Slim Sidebar + Independently Scrollable Operational Canvas */}
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row relative z-10 overflow-hidden">
+        <AdminSidebar
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          openReportsCount={stats?.openReports}
+          pendingGMsCount={stats?.pendingGameMasters}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
+        />
+
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 flex flex-col gap-6 w-full max-w-7xl mx-auto">
+          {/* Maintenance Mode Hazard Banner */}
+          {systemSettings.maintenance_mode === 'true' && (
+            <HazardTapeStrip label="MAINTENANCE PROTOCOL ENGAGED // PUBLIC ACCESS RESTRICTED" />
+          )}
+
+          {/* NEON ARCADE Operator Hero Banner */}
+          <div className="bg-[#0f1319] border-2 border-[#00ffcc] shadow-[4px_4px_0px_#000] p-4 sm:p-5 relative overflow-hidden flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            {/* Top Accent Strip */}
+            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#00ffcc] via-[#a855f7] to-[#ff007f]" />
+
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="relative shrink-0">
+                <StickerCrown size={30} className="absolute -top-3.5 -left-2 rotate-[-12deg]" />
+                <div className="w-12 h-12 bg-[#050608] border-2 border-[#00ffcc] shadow-[2px_2px_0px_#000] flex items-center justify-center text-[#00ffcc]">
+                  <ShieldCheck size={24} />
                 </div>
-              ))}
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <h1 className="font-black text-lg sm:text-xl text-white tracking-widest font-mono uppercase truncate">
+                    TERMINAL // OPERATOR DECK
+                  </h1>
+                  <span className="px-2 py-0.5 bg-[#ff007f] text-white text-[9px] font-black uppercase tracking-widest border border-black shadow-[1px_1px_0px_#000]">
+                    NEON ARCADE
+                  </span>
+                  <span className="px-2 py-0.5 bg-[rgba(0,255,204,0.12)] border border-[#00ffcc] text-[#00ffcc] text-[9px] font-black uppercase tracking-widest">
+                    ACTIVE
+                  </span>
+                </div>
+                <div className="text-[10px] sm:text-xs text-[#8b99aa] font-mono flex flex-wrap items-center gap-2">
+                  <span>Server-authoritative tournament supervision</span>
+                  <span className="text-[#3d4754] hidden sm:inline">•</span>
+                  {/* Permanent Test Accounts Status Indicators (Non-sensitive) */}
+                  <span className="text-[#00ffcc] font-bold bg-[#050608] px-2 py-0.5 border border-[#1a222e]">
+                    [TEST ACCOUNTS ACTIVE: admin • gamemaster • student]
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Astronaut Mascot Artwork */}
+            <div className="hidden md:flex items-center gap-3 shrink-0">
+              <StickerSprayTag text="ROOT // VERIFIED" color="#fcee0a" className="rotate-[3deg]" />
+              <AstronautIllustration size={72} className="arcade-floating" />
+            </div>
+          </div>
+
+          {/* TELEMETRY METRIC CARDS STRIP */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <AdminMetricCard
+              label="STUDENTS"
+              sublabel="ENROLLED PLAYERS"
+              value={stats?.totalStudents}
+              icon={Users}
+              variant="cyan"
+              doodle={<DoodleSparkle size={12} color="#00ffcc" />}
+            />
+            <AdminMetricCard
+              label="GAME MASTERS"
+              sublabel="HOST IDENTITIES"
+              value={stats?.totalGameMasters}
+              icon={ShieldCheck}
+              variant="violet"
+            />
+            <AdminMetricCard
+              label="PENDING GMS"
+              sublabel="REQUIRES APPROVAL"
+              value={stats?.pendingGameMasters}
+              icon={Clock}
+              variant="amber"
+              urgent={(stats?.pendingGameMasters ?? 0) > 0}
+              onClick={() => {
+                setActiveTab('USERS');
+                setTarget('gamemasters');
+                setFilterField('approvalStatus');
+                setFilterValue('PENDING');
+                executeQuery({
+                  target: 'gamemasters',
+                  filters: [{ field: 'approvalStatus', operator: 'EQUALS', value: 'PENDING' }],
+                });
+              }}
+            />
+            <AdminMetricCard
+              label="LIVE SESSIONS"
+              sublabel="RUNNING LIVE"
+              value={stats?.activeSessions}
+              icon={Terminal}
+              variant="pink"
+            />
+            <AdminMetricCard
+              label="OPEN REPORTS"
+              sublabel="UNDER REVIEW"
+              value={stats?.openReports}
+              icon={FileText}
+              variant="blue"
+              urgent={(stats?.openReports ?? 0) > 0}
+              onClick={() => setActiveTab('REPORTS')}
+            />
+            <AdminMetricCard
+              label="ACTIVE EVENTS"
+              sublabel="PUBLISHED"
+              value={stats?.activeEvents}
+              icon={Activity}
+              variant="lime"
+            />
+          </div>
+
+          {/* FEEDBACK BANNER */}
+          {feedback && (
+            <div
+              className={`p-3.5 border-2 font-mono text-xs flex items-center justify-between shadow-[3px_3px_0px_#000] arcade-interactive-card ${
+                feedback.type === 'success'
+                  ? 'border-[#10b981] bg-[rgba(16,185,129,0.12)] text-[#10b981] shadow-[0_0_12px_rgba(16,185,129,0.2)]'
+                  : 'border-[#ff3366] bg-[rgba(255,51,102,0.12)] text-[#ff3366] shadow-[0_0_12px_rgba(255,51,102,0.2)]'
+              }`}
+              style={{ borderRadius: 0 }}
+              role="alert"
+            >
+              <div className="flex items-center gap-2">
+                {feedback.type === 'success' ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
+                <span className="font-bold tracking-wide uppercase text-[11px]">{feedback.message}</span>
+              </div>
+              <button
+                onClick={() => setFeedback(null)}
+                className="text-[9px] font-bold uppercase border border-current px-2 py-0.5 hover:bg-current hover:text-black transition-all cursor-pointer"
+                style={{ borderRadius: 0 }}
+                aria-label="Dismiss feedback message"
+              >
+                DISMISS
+              </button>
             </div>
           )}
-        </div>
-
-        {/* Right: Controls */}
-        <div className="flex items-center gap-2 py-2">
-          <TerminalBackButton
-            to="/terminal"
-            label="← PLAYER VIEW [ESC]"
-            className="py-1 px-2.5 text-[10px]"
-          />
-          <button
-            onClick={handleLogout}
-            className="flex items-center gap-1.5 text-[10px] font-black tracking-widest px-2.5 py-1.5 border border-[rgba(255,51,102,0.5)] text-[#ff3366] bg-[rgba(255,51,102,0.06)] hover:bg-[rgba(255,51,102,0.15)] transition-all cursor-pointer"
-            style={{ borderRadius: 0 }}>
-            <LogOut size={11} />
-            <span className="hidden sm:inline">KILL SESSION</span>
-          </button>
-        </div>
-      </header>
-
-      {/* ── NAVIGATION TABS ── */}
-      <div className="relative z-40 bg-[#0a0c10] border-b-2 border-[#1a222e] px-4 sm:px-6 pt-2 flex flex-wrap gap-0 text-xs font-mono select-none">
-        {(['USERS', 'CONTENT', 'MESSAGING', 'REPORTS', 'AUDIT_LOGS', 'SYSTEM_CONTROLS'] as AdminTab[]).map(tab => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={`flex items-center gap-1.5 px-3.5 py-2 text-[10px] font-black tracking-widest border-t border-l border-r transition-all cursor-pointer ${
-              activeTab === tab
-                ? 'bg-[#ff3366] text-white border-[#ff3366] shadow-[2px_0px_0px_#000,-1px_0px_0px_#000]'
-                : 'bg-[#0f1319] text-[#5e6b7c] border-[#1a222e] hover:text-white hover:bg-[#161c24]'
-            }`}
-            style={{ borderRadius: 0, marginBottom: '-2px' }}
-          >
-            {tab === 'USERS' && <Users size={11} />}
-            {tab === 'CONTENT' && <Layers size={11} />}
-            {tab === 'MESSAGING' && <Mail size={11} />}
-            {tab === 'REPORTS' && <FileText size={11} />}
-            {tab === 'AUDIT_LOGS' && <Activity size={11} />}
-            {tab === 'SYSTEM_CONTROLS' && <Sliders size={11} />}
-            <span className="hidden sm:inline">{tab.replace('_', ' ')}</span>
-            {tab === 'REPORTS' && (stats?.openReports ?? 0) > 0 && (
-              <span className="px-1.5 py-0.5 bg-[#ff3366] text-white text-[8px] font-black" style={{ borderRadius: 0 }}>{stats?.openReports}</span>
-            )}
-            {tab === 'USERS' && (stats?.pendingGameMasters ?? 0) > 0 && (
-              <span className="px-1.5 py-0.5 bg-[#fcce0a] text-black text-[8px] font-black animate-pulse" style={{ borderRadius: 0 }}>{stats?.pendingGameMasters}</span>
-            )}
-          </button>
-        ))}
-      </div>
-
-      {/* ── MAIN BODY ── */}
-      <main className="relative z-10 flex-1 p-4 sm:p-6 max-w-7xl mx-auto w-full flex flex-col gap-5">
-
-        {/* ── TELEMETRY STRIP ── */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3">
-
-          <div className="bg-[#0f131d] border border-[#2d3848] shadow-[3px_3px_0px_#000] p-2.5 sm:p-3.5 flex flex-col gap-1.5 relative min-w-0" style={{ borderRadius: 0 }}>
-            <div className="absolute top-0 left-0 right-0 h-0.5 bg-[#00ffcc]" />
-            <div className="flex items-center justify-between"><span className="text-[9px] font-bold tracking-[0.2em] text-[#5e6b7c] uppercase truncate">Students</span><Users size={12} className="text-[#00ffcc] shrink-0" /></div>
-            <div className="font-black text-xl sm:text-2xl font-mono text-[#00ffcc] truncate">{stats?.totalStudents ?? '—'}</div>
-            <div className="text-[8.5px] sm:text-[9px] text-[#3d4754] font-mono uppercase tracking-widest truncate">ENROLLED PLAYERS</div>
-          </div>
-
-          <div className="bg-[#0f1319] border border-[#2d3848] shadow-[3px_3px_0px_#000] p-3.5 flex flex-col gap-1.5 relative" style={{ borderRadius: 0 }}>
-            <div className="absolute top-0 left-0 right-0 h-0.5 bg-[#a855f7]" />
-            <div className="flex items-center justify-between"><span className="text-[9px] font-bold tracking-[0.2em] text-[#5e6b7c] uppercase">Game Masters</span><ShieldCheck size={12} className="text-[#a855f7]" /></div>
-            <div className="font-black text-2xl font-mono text-[#a855f7]">{stats?.totalGameMasters ?? '—'}</div>
-            <div className="text-[9px] text-[#3d4754] font-mono uppercase tracking-widest">HOST IDENTITIES</div>
-          </div>
-
-          <div
-            onClick={() => { setActiveTab('USERS'); setTarget('gamemasters'); setFilterField('approvalStatus'); setFilterValue('PENDING'); executeQuery({ target: 'gamemasters', filters: [{ field: 'approvalStatus', operator: 'EQUALS', value: 'PENDING' }] }); }}
-            className="bg-[#0f1319] border-2 border-[rgba(252,206,10,0.5)] shadow-[3px_3px_0px_#000] p-3.5 flex flex-col gap-1.5 relative cursor-pointer hover:border-[#fcce0a] transition-all"
-            style={{ borderRadius: 0 }}>
-            <div className="absolute top-0 left-0 right-0 h-0.5 bg-[#fcce0a]" />
-            <div className="flex items-center justify-between"><span className="text-[9px] font-bold tracking-[0.2em] text-[#fcce0a] uppercase">Pending GMs</span><Clock size={12} className="text-[#fcce0a] animate-pulse" /></div>
-            <div className="font-black text-2xl font-mono text-[#fcce0a]">{stats?.pendingGameMasters ?? '—'}</div>
-            <div className="text-[9px] text-[#fcce0a] font-mono uppercase tracking-widest font-bold">REQUIRES APPROVAL</div>
-          </div>
-
-          <div className="bg-[#0f1319] border border-[#2d3848] shadow-[3px_3px_0px_#000] p-3.5 flex flex-col gap-1.5 relative" style={{ borderRadius: 0 }}>
-            <div className="absolute top-0 left-0 right-0 h-0.5 bg-[#ff007f]" />
-            <div className="flex items-center justify-between"><span className="text-[9px] font-bold tracking-[0.2em] text-[#5e6b7c] uppercase">Live Sessions</span><Terminal size={12} className="text-[#ff007f]" /></div>
-            <div className="font-black text-2xl font-mono text-[#ff007f]">{stats?.activeSessions ?? '—'}</div>
-            <div className="text-[9px] text-[#3d4754] font-mono uppercase tracking-widest">RUNNING LIVE</div>
-          </div>
-
-          <div
-            onClick={() => setActiveTab('REPORTS')}
-            className="bg-[#0f1319] border border-[#2d3848] shadow-[3px_3px_0px_#000] p-3.5 flex flex-col gap-1.5 relative cursor-pointer hover:border-[rgba(255,51,102,0.5)] transition-all"
-            style={{ borderRadius: 0 }}>
-            <div className="absolute top-0 left-0 right-0 h-0.5 bg-[#ff3366]" />
-            <div className="flex items-center justify-between"><span className="text-[9px] font-bold tracking-[0.2em] text-[#5e6b7c] uppercase">Open Reports</span><FileText size={12} className="text-[#ff3366]" /></div>
-            <div className="font-black text-2xl font-mono text-[#ff3366]">{stats?.openReports ?? '—'}</div>
-            <div className="text-[9px] text-[#3d4754] font-mono uppercase tracking-widest">UNDER REVIEW</div>
-          </div>
-
-          <div className="bg-[#0f1319] border border-[#2d3848] shadow-[3px_3px_0px_#000] p-3.5 flex flex-col gap-1.5 relative" style={{ borderRadius: 0 }}>
-            <div className="absolute top-0 left-0 right-0 h-0.5 bg-[#3fb950]" />
-            <div className="flex items-center justify-between"><span className="text-[9px] font-bold tracking-[0.2em] text-[#5e6b7c] uppercase">Active Events</span><Activity size={12} className="text-[#3fb950]" /></div>
-            <div className="font-black text-2xl font-mono text-[#3fb950]">{stats?.activeEvents ?? '—'}</div>
-            <div className="text-[9px] text-[#3d4754] font-mono uppercase tracking-widest">PUBLISHED</div>
-          </div>
-
-        </div>
-
-        {/* ── FEEDBACK BANNER ── */}
-        {feedback && (
-          <div className={`p-3.5 border-2 font-mono text-xs flex items-center justify-between shadow-[3px_3px_0px_#000] ${
-            feedback.type === 'success'
-              ? 'border-[rgba(63,185,80,0.5)] bg-[rgba(63,185,80,0.08)] text-[#3fb950]'
-              : 'border-[rgba(255,51,102,0.5)] bg-[rgba(255,51,102,0.08)] text-[#ff3366]'
-          }`} style={{ borderRadius: 0 }}>
-            <div className="flex items-center gap-2">
-              {feedback.type === 'success' ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
-              <span className="font-bold uppercase tracking-wide text-[11px]">{feedback.message}</span>
-            </div>
-            <button onClick={() => setFeedback(null)} className="text-[9px] font-bold uppercase border border-current px-2 py-0.5 hover:bg-current hover:text-black transition-all" style={{ borderRadius: 0 }}>DISMISS</button>
-          </div>
-        )}
 
         {/* TAB 1: USER MANAGEMENT */}
         {activeTab === 'USERS' && (
@@ -920,11 +927,16 @@ export default function AdminPage() {
                             />
                           </td>
                           <td className="p-3">
-                            <div className="font-bold text-white flex items-center gap-2">
+                            <div className="font-bold text-white flex flex-wrap items-center gap-2">
                               <span>{user.name || user.username || '—'}</span>
                               <span className="text-[10px] px-1.5 py-0.2 bg-zinc-800 text-zinc-300 font-normal">
                                 {user.role || (target === 'students' ? 'PLAYER' : 'GAME_MASTER')}
                               </span>
+                              {['terminal.admin', 'terminal.gamemaster', 'terminal.student'].includes(user.username) && (
+                                <span className="text-[8px] font-black px-1.5 py-0.5 bg-[rgba(0,255,204,0.15)] text-[#00ffcc] border border-[#00ffcc] uppercase tracking-wider">
+                                  ★ TEST IDENTITY
+                                </span>
+                              )}
                             </div>
                             <div className="text-[10px] text-zinc-600">ID: {user.id.slice(0, 12)}…</div>
                           </td>
@@ -1513,7 +1525,8 @@ export default function AdminPage() {
           </div>
         )}
 
-      </main>
+        </main>
+      </div>
 
       {/* USER DETAIL & TIMELINE MODAL */}
       <TerminalModal
@@ -1749,7 +1762,7 @@ export default function AdminPage() {
             <div className="text-zinc-300 bg-[var(--term-bg-base)] p-3 border border-[var(--term-border-subtle)] leading-relaxed">
               {selectedReport.details || 'No additional details provided'}
             </div>
-            
+
             <div>
               <label className="text-[var(--term-text-muted)] block mb-1 uppercase font-bold text-[10px]">Internal Admin Notes</label>
               <textarea
@@ -1809,8 +1822,8 @@ export default function AdminPage() {
             <TerminalInput
               label="TITLE / NAME / PROMPT"
               value={editingContent.name || editingContent.prompt || ''}
-              onChange={(e) => setEditingContent({ 
-                ...editingContent, 
+              onChange={(e) => setEditingContent({
+                ...editingContent,
                 ...(editingContent.name !== undefined ? { name: e.target.value } : { prompt: e.target.value })
               })}
             />

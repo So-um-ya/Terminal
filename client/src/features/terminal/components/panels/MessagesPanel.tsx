@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { PanelFrame } from './PanelFrame';
-import { Mail, MessageSquare, Check, ShieldAlert, Clock } from 'lucide-react';
+import { Mail, Check, Clock } from 'lucide-react';
 import api from '../../../../lib/api';
 import { TerminalEmpty } from '../TerminalSystemState';
 
@@ -11,7 +11,7 @@ interface MessagesPanelProps {
 
 export const MessagesPanel: React.FC<MessagesPanelProps> = ({ data, onClose }) => {
   const [messages, setMessages] = useState<any[]>(data?.messages || []);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const fetchMessages = async () => {
     setLoading(true);
@@ -26,7 +26,18 @@ export const MessagesPanel: React.FC<MessagesPanelProps> = ({ data, onClose }) =
   };
 
   useEffect(() => {
-    fetchMessages();
+    let mounted = true;
+    api.get('/messages')
+      .then(res => {
+        if (mounted) setMessages(res.data.received || []);
+      })
+      .catch(err => {
+        console.error('Failed to load messages', err);
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+    return () => { mounted = false; };
   }, []);
 
   const markAsRead = async (id: string) => {

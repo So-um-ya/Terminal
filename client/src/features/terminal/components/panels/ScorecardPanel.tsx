@@ -1,6 +1,6 @@
 import React from 'react';
 import { PanelFrame } from './PanelFrame';
-import { Trophy, Award, Target, Zap, CheckCircle2, Flame } from 'lucide-react';
+import { Trophy, Target, Zap, CheckCircle2, Flame } from 'lucide-react';
 
 interface ScorecardPanelProps {
   data: any;

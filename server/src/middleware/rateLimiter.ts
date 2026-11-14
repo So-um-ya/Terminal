@@ -80,3 +80,9 @@ export const authRateLimiter = createRateLimiter({
   max: process.env.NODE_ENV === 'test' ? 1000 : 30,
   message: 'Too many authentication attempts. Please slow down and try again later.',
 });
+
+export const joinRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: process.env.NODE_ENV === 'test' ? 1000 : 60,
+  message: 'Too many session join attempts. Please slow down and try again later.',
+});

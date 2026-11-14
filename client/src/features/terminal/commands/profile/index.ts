@@ -1,7 +1,7 @@
 import type { CommandDefinition } from '../../core/types';
 import { commandRegistry } from '../../core/registry';
 import React from 'react';
-import { TerminalSection, TerminalTable, TerminalError, TerminalSuccess } from '../../components/outputs';
+import { TerminalSection, TerminalTable, TerminalSuccess } from '../../components/outputs';
 import api from '../../../../lib/api';
 
 export const whoamiCommand: CommandDefinition = {
@@ -75,7 +75,7 @@ export const scorecardCommand: CommandDefinition = {
     ctx.openPanel?.('scorecard');
     try {
       const response = await api.get('/workspace/student');
-      const { student, progress } = response.data;
+      const { student: _student, progress } = response.data;
       const accuracy = progress.attemptedCount > 0 
         ? Math.round((progress.solvedCount / progress.attemptedCount) * 100) 
         : 100;
