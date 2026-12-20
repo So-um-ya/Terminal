@@ -64,16 +64,7 @@ export const GameCard: React.FC<GameCardProps> = ({
     : `/games/${game.id}/edit`;
 
   return (
-    <div
-      className="bg-[#0c1017] border-2 border-[#1a222e] hover:border-[#2d3848] transition-all flex flex-col justify-between relative shadow-[4px_4px_0px_#000] group select-none min-h-[260px]"
-      style={{ borderRadius: 0 }}
-    >
-      {/* Top Accent Strip */}
-      <div
-        className="h-1 w-full shrink-0"
-        style={{ backgroundColor: meta.color }}
-      />
-
+    <div className="bg-[#11151c] border border-[#232a36] hover:border-[#3b475c] rounded-lg transition-colors flex flex-col justify-between relative group select-none min-h-[240px] overflow-hidden">
       <div className="p-4 sm:p-5 flex flex-col gap-3 flex-1">
         {/* Header Badges */}
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -81,13 +72,13 @@ export const GameCard: React.FC<GameCardProps> = ({
           <div className="flex items-center gap-1.5">
             <EngineStatusBadge status={engineStatus} />
             <span
-              className={`px-1.5 py-0.5 text-[8.5px] font-mono font-bold tracking-widest border uppercase ${
+              className={`px-2 py-0.5 rounded-sm text-[11px] font-medium border ${
                 game.status === 'PUBLISHED'
-                  ? 'border-[#3fb950] text-[#3fb950] bg-[rgba(63,185,80,0.1)]'
-                  : 'border-[#fcee0a] text-[#fcee0a] bg-[rgba(252,238,10,0.1)]'
+                  ? 'border-[#3fb950]/40 text-[#3fb950] bg-[#3fb950]/10'
+                  : 'border-[#fcee0a]/40 text-[#fcee0a] bg-[#fcee0a]/10'
               }`}
             >
-              {game.status}
+              {game.status === 'PUBLISHED' ? 'Published' : 'Draft'}
             </span>
           </div>
         </div>
@@ -95,7 +86,7 @@ export const GameCard: React.FC<GameCardProps> = ({
         {/* Title & Description */}
         <div>
           <h3
-            className="font-mono font-black text-sm sm:text-base text-white tracking-wide uppercase line-clamp-1 group-hover:text-[#00ffcc] transition-colors cursor-pointer"
+            className="font-sans font-semibold text-base text-white line-clamp-1 group-hover:text-[#00ffcc] transition-colors cursor-pointer"
             onClick={() => navigate(editUrl)}
             title={game.name}
           >

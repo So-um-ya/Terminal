@@ -388,7 +388,7 @@ export default function BugHuntChallenge({ challenge, sessionCode, onSubmitted }
               border: 'none',
               borderBottom: activeTab === tab.key ? '2px solid var(--accent-primary)' : '2px solid transparent',
               cursor: 'pointer',
-              transition: 'all 0.2s',
+              transition: 'color 150ms ease, background-color 150ms ease',
             }}
           >
             {tab.label}
@@ -406,8 +406,8 @@ export default function BugHuntChallenge({ challenge, sessionCode, onSubmitted }
             borderRadius: 12,
             padding: 20,
           }}>
-            <h3 style={{ fontSize: 15, fontWeight: 800, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
-              🧪 EXPERIMENTAL TEST CONSOLE
+            <h3 style={{ fontSize: 15, fontWeight: 600, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
+              Experimental Test Console
             </h3>
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 16 }}>
               Enter test values into the system to observe how the active logic behaves.

@@ -110,6 +110,7 @@
 
 html {
   font-size: 16px;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -119,27 +120,15 @@ body {
   background-color: var(--bg-base);
   color: var(--text-primary);
   min-height: 100vh;
-  overflow-x: hidden;
-  background-image: 
-    linear-gradient(rgba(10, 10, 12, 0.95), rgba(10, 10, 12, 0.95)),
-    linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px),
-    linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px);
-  background-size: 100% 100%, 40px 40px, 40px 40px;
+  overflow-x: clip;
 }
 
-/* Scanlines overlay */
-body::after {
-  content: " ";
-  display: block;
-  position: fixed;
-  top: 0;
-  left: 0;
-  bottom: 0;
-  right: 0;
-  background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
-  z-index: 2;
-  background-size: 100% 2px, 3px 100%;
-  pointer-events: none;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 #root {
@@ -495,45 +484,29 @@ input:-webkit-autofill::first-line {
   background-size: 40px 40px;
 }
 
-/* ── CYBERCORE PANELS & BUTTONS (Unified Design System) ─────── */
+/* ── PANELS & BUTTONS (Clean Terminal Gaming System) ─────── */
 .brutalist-panel {
   background: var(--term-bg-surface);
-  border: 1px solid var(--term-border-muted);
-  border-radius: 0;
-  box-shadow: var(--term-shadow-md);
+  border: 1px solid var(--term-border-subtle);
+  border-radius: 2px;
+  box-shadow: 3px 3px 0px #000000;
   padding: 0;
   position: relative;
-}
-.brutalist-panel::before {
-  content: '';
-  position: absolute;
-  top: -1px; left: -1px; width: 8px; height: 8px;
-  border-top: 2px solid var(--term-cyan);
-  border-left: 2px solid var(--term-cyan);
-  pointer-events: none;
-}
-.brutalist-panel::after {
-  content: '';
-  position: absolute;
-  bottom: -1px; right: -1px; width: 8px; height: 8px;
-  border-bottom: 2px solid var(--term-cyan);
-  border-right: 2px solid var(--term-cyan);
-  pointer-events: none;
 }
 
 .brutalist-button {
   background: var(--term-bg-elevated);
   color: var(--term-text-primary);
   border: 1px solid var(--term-border-muted);
-  border-radius: 0;
+  border-radius: 2px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  padding: 10px 20px;
-  box-shadow: var(--term-shadow-sm);
-  transition: all 0.12s ease;
+  padding: 9px 16px;
+  box-shadow: 2px 2px 0px #000000;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 80ms ease;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -545,43 +518,40 @@ input:-webkit-autofill::first-line {
   background: var(--term-bg-highlight);
   border-color: var(--term-border-crisp);
   color: var(--term-text-bright);
-  box-shadow: var(--term-shadow-md);
 }
 
 .brutalist-button:active:not(:disabled) {
+  transform: translate(1px, 1px);
   box-shadow: none;
-  transform: translate(2px, 2px);
+}
+
+.brutalist-button:focus-visible {
+  outline: 2px solid var(--term-cyan);
+  outline-offset: 2px;
 }
 
 .brutalist-button-primary {
   background: var(--term-cyan);
-  color: #000;
-  border-color: var(--term-cyan);
-  box-shadow: var(--term-shadow-neon);
+  color: #050608;
+  border-color: #000000;
+  box-shadow: 3px 3px 0px #000000;
   font-weight: 800;
 }
 .brutalist-button-primary:hover:not(:disabled) {
-  background: #00f0c4;
-  box-shadow: 0 0 18px var(--term-cyan-glow), var(--term-shadow-neon);
-}
-.brutalist-button-primary:active:not(:disabled) {
-  box-shadow: none;
-  transform: translate(3px, 3px);
+  background: #20ffd4;
+  color: #050608;
 }
 
 .brutalist-button-danger {
   background: transparent;
   color: var(--term-red);
-  border-color: var(--term-red);
-  box-shadow: 3px 3px 0px var(--term-red);
+  border-color: rgba(255, 51, 102, 0.5);
+  box-shadow: 2px 2px 0px #000000;
 }
 .brutalist-button-danger:hover:not(:disabled) {
-  background: rgba(255,51,102,0.12);
-  box-shadow: 0 0 14px var(--term-red-glow), 3px 3px 0px var(--term-red);
-}
-.brutalist-button-danger:active:not(:disabled) {
-  box-shadow: none;
-  transform: translate(3px, 3px);
+  background: rgba(255, 51, 102, 0.12);
+  border-color: var(--term-red);
+  color: var(--term-red);
 }
 
 /* ── GM/Host Buttons (cybercore terminal style) ─────────── */

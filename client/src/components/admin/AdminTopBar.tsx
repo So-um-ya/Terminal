@@ -9,7 +9,6 @@ import {
   FileText,
 } from 'lucide-react';
 import { TerminalBackButton } from '../ui/TerminalBackButton';
-import { StickerSprayTag, DoodleSparkle } from './NeonArcadeArtwork';
 
 export interface AdminTopBarProps {
   globalSearch: string;
@@ -36,81 +35,74 @@ export const AdminTopBar: React.FC<AdminTopBarProps> = ({
 }) => {
   return (
     <header
-      className="relative z-50 w-full bg-[#0a0c10] border-b-2 border-[#1a222e] px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-3 shadow-[0_2px_0px_#000] select-none"
-      style={{ minHeight: 56, borderRadius: 0 }}
+      className="relative z-50 w-full bg-[#0d1016] border-b border-[#1d2430] px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 select-none"
+      style={{ minHeight: 56 }}
       role="banner"
     >
-      {/* Left: Section Identity & System Status */}
+      {/* Left: System Status */}
       <div className="flex items-center gap-3">
-        <StickerSprayTag text="ROOT // DECK" color="#00ffcc" className="hidden sm:inline-flex" />
+        <span className="font-mono font-semibold text-sm text-white hidden sm:inline">
+          Admin
+        </span>
 
-        {/* Live System Mode Pill */}
         <div
-          className={`flex items-center gap-1.5 px-2.5 py-1 font-mono text-[9px] font-black tracking-widest border shadow-[2px_2px_0px_#000] ${
+          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border ${
             maintenanceMode
-              ? 'bg-[rgba(252,238,10,0.12)] border-[#fcee0a] text-[#fcee0a]'
-              : 'bg-[rgba(16,185,129,0.12)] border-[#10b981] text-[#10b981]'
+              ? 'bg-[#fcee0a]/10 border-[#fcee0a]/40 text-[#fcee0a]'
+              : 'bg-[#3fb950]/10 border-[#3fb950]/40 text-[#3fb950]'
           }`}
-          style={{ borderRadius: 0 }}
         >
           <span
-            className={`w-2 h-2 rounded-full ${
-              maintenanceMode ? 'bg-[#fcee0a] animate-ping' : 'bg-[#10b981] animate-pulse'
+            className={`w-1.5 h-1.5 rounded-full ${
+              maintenanceMode ? 'bg-[#fcee0a]' : 'bg-[#3fb950]'
             }`}
           />
-          <span>{maintenanceMode ? 'STATUS: MAINTENANCE' : 'SYSTEM: ONLINE'}</span>
+          <span>{maintenanceMode ? 'Maintenance' : 'Online'}</span>
         </div>
       </div>
 
-      {/* Center: Global Search with High-Contrast Dropdown */}
+      {/* Center: Global Search */}
       <div className="relative w-full sm:w-80 md:w-96 order-last sm:order-none">
-        <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5e6b7c]" />
+        <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6c7a8d]" />
         <input
           type="text"
-          placeholder="SEARCH STUDENTS, GMS, EVENTS, AUDIT..."
+          placeholder="Search users, games, events"
           value={globalSearch}
           onChange={(e) => onSearchChange(e.target.value)}
-          className="w-full bg-[#050608] border border-[#2d3848] text-[11px] font-mono pl-9 pr-3 py-1.5 text-[#e6edf3] placeholder-[#48566a] focus:border-[#00ffcc] focus:shadow-[0_0_10px_rgba(0,255,204,0.25)] outline-none transition-all term-focus-ring"
-          style={{ borderRadius: 0 }}
+          className="w-full bg-[#0a0c10] border border-[#252e3d] rounded-md text-sm pl-9 pr-3 py-1.5 text-[#e6edf3] placeholder-[#5e6b7c] focus:border-[#00ffcc] outline-none transition-colors"
           aria-label="Global Admin Search"
         />
 
-        {/* Live Search Autocomplete Results */}
         {searchResults.length > 0 && (
           <div
-            className="absolute top-full left-0 right-0 mt-1.5 bg-[#0a0c10] border-2 border-[#00ffcc] shadow-[4px_4px_0px_#000] z-50 max-h-80 overflow-y-auto"
-            style={{ borderRadius: 0 }}
+            className="absolute top-full left-0 right-0 mt-1.5 bg-[#11151c] border border-[#252e3d] rounded-lg z-50 max-h-80 overflow-y-auto shadow-lg"
             role="listbox"
           >
-            <div className="p-2 border-b border-[#1a222e] bg-[#050608] flex items-center justify-between text-[9px] font-mono text-[#00ffcc] uppercase font-bold">
-              <span>Search Results ({searchResults.length})</span>
-              <DoodleSparkle size={12} color="#00ffcc" />
+            <div className="px-3 py-2 border-b border-[#1d2430] text-xs text-[#8b99aa] font-medium">
+              Results ({searchResults.length})
             </div>
             {searchResults.map((r, i) => (
               <div
                 key={i}
                 onClick={() => onSelectSearchResult(r)}
-                className="p-2.5 border-b border-[#1a222e] hover:bg-[#161c24] cursor-pointer font-mono text-xs flex items-center justify-between transition-colors group"
+                className="p-2.5 border-b border-[#1d2430] hover:bg-[#161c24] cursor-pointer text-xs flex items-center justify-between transition-colors group"
                 role="option"
                 aria-selected="false"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-6 h-6 bg-[#161c24] border border-[#2d3848] flex items-center justify-center text-[#00ffcc] shrink-0 group-hover:border-[#00ffcc]">
+                  <div className="w-6 h-6 rounded-sm bg-[#141922] border border-[#252e3d] flex items-center justify-center text-[#8b99aa] shrink-0">
                     {r.linkType === 'user' && <Users size={12} />}
                     {r.linkType === 'game' && <Layers size={12} />}
                     {r.linkType === 'report' && <FileText size={12} />}
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[#00ffcc] font-bold text-[11px] truncate group-hover:text-white">
+                    <div className="text-white font-medium text-xs truncate">
                       {r.title}
                     </div>
-                    <div className="text-[#5e6b7c] text-[9px] truncate">{r.subtitle}</div>
+                    <div className="text-[#8b99aa] text-[11px] truncate">{r.subtitle}</div>
                   </div>
                 </div>
-                <span
-                  className="text-[8px] font-black px-1.5 py-0.5 border border-[#2d3848] text-[#8b99aa] uppercase group-hover:border-[#00ffcc] group-hover:text-[#00ffcc]"
-                  style={{ borderRadius: 0 }}
-                >
+                <span className="text-[11px] px-1.5 py-0.5 rounded-sm border border-[#252e3d] text-[#8b99aa]">
                   {r.category}
                 </span>
               </div>
@@ -121,43 +113,34 @@ export const AdminTopBar: React.FC<AdminTopBarProps> = ({
 
       {/* Right: Controls & Identity */}
       <div className="flex items-center gap-2">
-        {/* Refresh Button */}
         <button
           onClick={onRefresh}
           disabled={isRefreshing}
-          aria-label="Refresh telemetry data"
-          className="flex items-center gap-1 text-[10px] font-black tracking-widest px-2.5 py-1.5 border border-[#2d3848] bg-[#161c24] text-[#8b99aa] hover:text-[#00ffcc] hover:border-[#00ffcc] transition-all cursor-pointer disabled:opacity-50 arcade-interactive-button term-focus-ring"
-          style={{ borderRadius: 0 }}
+          aria-label="Refresh data"
+          className="flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md border border-[#252e3d] bg-[#141922] text-[#cbd5e1] hover:text-white hover:border-[#3b475c] transition-colors cursor-pointer disabled:opacity-50"
         >
-          <RefreshCw size={11} className={isRefreshing ? 'animate-spin text-[#00ffcc]' : ''} />
-          <span className="hidden md:inline">SYNC</span>
+          <RefreshCw size={12} className={isRefreshing ? 'animate-spin text-[#00ffcc]' : ''} />
+          <span className="hidden md:inline">Refresh</span>
         </button>
 
-        {/* Player View Link */}
         <TerminalBackButton
           to="/terminal"
-          label="← PLAYER VIEW"
-          className="py-1 px-2.5 text-[10px] term-focus-ring"
+          label="Player view"
+          className="py-1.5 px-2.5 text-xs"
         />
 
-        {/* Superadmin Badge */}
-        <div
-          className="hidden md:flex items-center gap-1.5 px-2.5 py-1 bg-[#161c24] border border-[#ff007f] text-[#ff007f] font-mono text-[9px] font-black tracking-widest shadow-[2px_2px_0px_#000]"
-          style={{ borderRadius: 0 }}
-        >
-          <Shield size={11} />
-          <span>{adminUsername.toUpperCase()}</span>
+        <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#141922] border border-[#252e3d] text-[#cbd5e1] text-xs font-medium">
+          <Shield size={12} className="text-[#00ffcc]" />
+          <span>{adminUsername}</span>
         </div>
 
-        {/* Terminate Session */}
         <button
           onClick={onLogout}
-          aria-label="Kill active admin session and logout"
-          className="flex items-center gap-1.5 text-[10px] font-black tracking-widest px-2.5 py-1.5 border border-[#ff3366] text-[#ff3366] bg-[rgba(255,51,102,0.08)] hover:bg-[#ff3366] hover:text-white transition-all cursor-pointer shadow-[2px_2px_0px_#000] arcade-interactive-button term-focus-ring"
-          style={{ borderRadius: 0 }}
+          aria-label="Sign out"
+          className="flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md border border-[#ff3366]/40 text-[#ff3366] bg-[#ff3366]/10 hover:bg-[#ff3366] hover:text-white transition-colors cursor-pointer"
         >
-          <LogOut size={11} />
-          <span className="hidden sm:inline">EXIT</span>
+          <LogOut size={12} />
+          <span className="hidden sm:inline">Sign out</span>
         </button>
       </div>
     </header>

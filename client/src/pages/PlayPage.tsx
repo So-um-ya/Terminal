@@ -59,25 +59,17 @@ function formatCorrectAnswer(ans: any, options?: string[]): string {
   return str;
 }
 
-function CyanPulseWaveform() {
-  return (
-    <svg className="w-8 h-3 text-[#00f0ff] opacity-80 shrink-0" viewBox="0 0 32 12" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M0 6H10L13 1L17 11L20 4L22 6H32" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 function renderDifficultyBlocks(diff: string = 'MEDIUM') {
   const upper = (diff || 'MEDIUM').toUpperCase();
   const filled = upper === 'HARD' ? 4 : upper === 'EASY' ? 2 : 3;
   return (
     <div className="flex items-center gap-1">
       {Array.from({ length: 5 }).map((_, i) => (
-        <div 
-          key={i} 
-          className={`w-2.5 h-2.5 rounded-xs transition-colors ${
-            i < filled ? 'bg-[#00ffaa] shadow-[0_0_6px_#00ffaa]' : 'bg-[#15273b]'
-          }`} 
+        <div
+          key={i}
+          className={`w-2 h-2 rounded-xs transition-colors ${
+            i < filled ? 'bg-[#00ffcc]' : 'bg-[#1d2430]'
+          }`}
         />
       ))}
     </div>
@@ -723,65 +715,33 @@ export default function PlayPage() {
   );
 
   return (
-    <div className="min-h-screen bg-[#040711] text-[#e6edf3] font-mono flex flex-col relative select-text overflow-x-hidden">
-      {/* ── LIVING CYBERPUNK ARENA ATMOSPHERE ────────────────────── */}
-      <div 
-        className="fixed inset-0 pointer-events-none z-0 bg-cover bg-center bg-no-repeat transition-all duration-700"
-        style={{
-          backgroundImage: `linear-gradient(to bottom, rgba(4, 7, 17, 0.45) 0%, rgba(4, 7, 17, 0.7) 65%, rgba(4, 7, 17, 0.9) 100%), url('/cyberpunk_arena_bg.jpg')`
-        }} 
-      />
-
-      {/* Horizon Perspective Grid Vignette Overlay */}
-      <div 
-        className="fixed inset-0 pointer-events-none z-0"
-        style={{
-          background: 'radial-gradient(ellipse 80% 50% at 50% 100%, rgba(0, 240, 255, 0.08), transparent 70%), linear-gradient(180deg, rgba(3,5,10,0.2) 0%, transparent 40%, rgba(3,5,10,0.85) 100%)'
-        }}
-      />
-
-      {/* Restrained Technical HUD Reticles */}
-      <div className="fixed inset-0 pointer-events-none z-0 select-none overflow-hidden hidden md:block opacity-30">
-        <div className="absolute top-14 left-6 text-[10px] font-mono text-cyan-400/50 flex items-center gap-1.5">
-          <span>┌── [ARENA_SYS // ONLINE]</span>
-        </div>
-        <div className="absolute top-14 right-6 text-[10px] font-mono text-purple-400/50 flex items-center gap-1.5">
-          <span>[LATENCY: 18MS // TLSv1.3] ──┐</span>
-        </div>
-        <div className="absolute bottom-6 left-6 text-[10px] font-mono text-cyan-400/50 flex items-center gap-1.5">
-          <span>└── SECTOR_01 // CYBERCORE_UPLINK</span>
-        </div>
-        <div className="absolute bottom-6 right-6 text-[10px] font-mono text-cyan-400/50 flex items-center gap-1.5">
-          <span>TERMINAL_PROTOCOL_v3.4 ──┘</span>
-        </div>
-      </div>
-
-      {/* ── TOP HEADER ───────────────────────────────────────────── */}
-      <header className="relative z-20 w-full bg-[#040813]/90 backdrop-blur-md border-b border-[#122236] px-4 sm:px-8 py-3 flex items-center justify-between shadow-[0_4px_24px_rgba(0,0,0,0.6)]">
-        {/* Left: Terminal Logo & Subtitle */}
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-sm bg-[#071320] border-2 border-[#00f0ff] flex items-center justify-center shadow-[0_0_12px_rgba(0,240,255,0.4)] shrink-0">
-            <span className="text-[#00f0ff] font-black text-xs font-mono select-none">&gt;_</span>
+    <div className="min-h-screen bg-[#07090d] text-[#e6edf3] font-mono flex flex-col relative select-text overflow-x-clip">
+      {/* ── TOP HUD BAR ───────────────────────────────────────────── */}
+      <header className="relative z-20 w-full bg-[#0a0d13] border-b border-[#1e2a38] px-4 sm:px-8 py-2.5 flex items-center justify-between gap-4">
+        {/* Left: Terminal Logo */}
+        <div className="flex items-center gap-2.5">
+          <div className="w-7 h-7 bg-[#00ffcc] border border-black shadow-[2px_2px_0px_#000] flex items-center justify-center shrink-0">
+            <span className="text-[#050608] font-bold text-xs select-none">&gt;_</span>
           </div>
           <div className="flex flex-col">
-            <span className="text-white font-black tracking-widest text-sm sm:text-base leading-none font-mono">
+            <span className="text-white font-bold tracking-wider text-sm leading-none uppercase">
               TERMINAL
             </span>
-            <span className="text-[#00f0ff] text-[9px] font-bold tracking-[0.25em] uppercase leading-tight mt-0.5 font-mono">
-              STUDENT TERMINAL
+            <span className="text-[#00ffcc] text-[10px] tracking-widest uppercase leading-tight mt-0.5">
+              PLAYER ARENA
             </span>
           </div>
         </div>
 
         {/* Center: Question Progress Bar */}
         {!isWaiting && !isGameCompleted && (
-          <div className="flex flex-col items-center gap-1.5 min-w-[220px]">
-            <span className="text-[#00f0ff] text-xs font-bold tracking-widest uppercase font-mono">
-              QUESTION {currentQuestionIdx + 1} / {totalQuestions}
+          <div className="hidden sm:flex flex-col items-center gap-1.5 min-w-[200px]">
+            <span className="text-[#cbd5e1] text-xs font-semibold tabular-nums uppercase tracking-wider">
+              ROUND {currentQuestionIdx + 1} / {totalQuestions}
             </span>
-            <div className="w-56 sm:w-64 h-2 bg-[#091322] border border-[#142842] rounded-full overflow-hidden">
-              <div 
-                className="h-full bg-[#00f0ff] transition-all duration-300 shadow-[0_0_10px_#00f0ff] rounded-full"
+            <div className="w-56 h-1.5 bg-[#141922] border border-[#1e2a38] overflow-hidden">
+              <div
+                className="h-full bg-[#00ffcc] transition-[width] duration-200"
                 style={{ width: `${Math.round(((currentQuestionIdx + 1) / totalQuestions) * 100)}%` }}
               />
             </div>
@@ -791,26 +751,27 @@ export default function PlayPage() {
         {/* Right: Timer / Status */}
         <div className="flex items-center gap-3">
           {isWaiting ? (
-            <div className="flex items-center gap-2 bg-[#0c1424] border border-[#1a304e] px-3.5 py-1.5 rounded-sm">
-              <span className="text-[#5e6b7c] text-[10px] tracking-widest font-bold uppercase font-mono">ROOM CODE</span>
-              <span className="text-[#00f0ff] font-black text-xs sm:text-sm tracking-wider font-mono">{code}</span>
-              <button 
+            <div className="flex items-center gap-2 bg-[#0d1118] border border-[#283446] px-3 py-1.5">
+              <span className="text-[#8b99aa] text-xs uppercase">ROOM</span>
+              <span className="text-[#00ffcc] font-bold text-xs sm:text-sm tabular-nums">{code}</span>
+              <button
                 onClick={handleCopyCode}
-                className="text-[#5e6b7c] hover:text-[#00f0ff] transition-colors ml-0.5" 
+                className="text-[#8b99aa] hover:text-white transition-colors ml-0.5 cursor-pointer"
                 title="Copy room code"
+                aria-label="Copy room code"
               >
-                {copiedRoom ? <Check size={13} className="text-[#00ffaa]" /> : <Copy size={13} />}
+                {copiedRoom ? <Check size={13} className="text-[#3fb950]" /> : <Copy size={13} />}
               </button>
             </div>
           ) : isGameCompleted ? (
-            <div className="flex items-center gap-2 text-[#fcce0a] bg-[rgba(252,206,10,0.08)] border border-[#fcce0a]/40 px-3.5 py-1.5 rounded-md font-bold text-xs font-mono">
-              <Trophy size={14} className="text-[#fcce0a]" />
-              <span className="tracking-widest uppercase">GAME COMPLETE</span>
+            <div className="flex items-center gap-2 text-[#fcee0a] bg-[#0d1118] border border-[#fcee0a]/50 px-3 py-1.5 font-bold text-xs uppercase">
+              <Trophy size={14} className="text-[#fcee0a]" />
+              <span>COMPLETE</span>
             </div>
           ) : (
-            <div className="flex items-center gap-2 bg-[#121408]/90 border-2 border-[#fcce0a] px-3.5 py-1.5 rounded-md shadow-[0_0_14px_rgba(252,206,10,0.25)]">
-              <Clock size={16} className="text-[#fcce0a] animate-pulse" />
-              <span className="text-[#fcce0a] font-black text-sm sm:text-base font-mono tracking-wider">
+            <div className="flex items-center gap-2 bg-[#0d1118] border border-[#fcee0a]/60 px-3 py-1.5 shadow-[2px_2px_0px_#000]">
+              <Clock size={14} className="text-[#fcee0a]" />
+              <span className="text-[#fcee0a] font-bold text-sm tabular-nums">
                 {secondsRemaining}s
               </span>
             </div>
@@ -819,25 +780,22 @@ export default function PlayPage() {
       </header>
 
       {/* ── MAIN CONTENT ────────────────────────────────────────── */}
-      <main className="relative z-10 flex-1 flex flex-col p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto w-full">
+      <main className="relative z-10 flex-1 flex flex-col p-4 sm:p-6 lg:p-8 max-w-[1440px] mx-auto w-full">
 
-        {/* ═════════════════════════════════════════════════════════ */}
-        {/* STATE 1: JOIN / WAITING FOR GAME                          */}
-        {/* ═════════════════════════════════════════════════════════ */}
+        {/* STATE 1: JOIN / WAITING FOR GAME */}
         {isWaiting && (
           <div className="flex-1 flex flex-col items-center justify-center max-w-md mx-auto w-full gap-4 my-auto py-8">
-            {/* Solo vs Squad Card */}
             {isTeamsMode ? (
-              <div className="w-full bg-[#090e18] border border-[#16273d] p-6 rounded-sm shadow-[0_0_24px_rgba(0,0,0,0.6)] text-center relative overflow-hidden">
-                <div className="text-[#6b7d96] text-[10px] tracking-[0.3em] font-bold uppercase mb-2">
-                  SQUAD UPLINK // READY
+              <div className="w-full bg-[#11151c] border border-[#232a36] p-6 rounded-lg text-center">
+                <div className="text-[#8b99aa] text-xs font-medium mb-1">
+                  Squad ready
                 </div>
-                <div className="flex items-center justify-center gap-2 text-2xl sm:text-3xl font-black text-[#d946ef] tracking-wider mb-2" style={{ textShadow: '0 0 16px rgba(217,70,239,0.4)' }}>
+                <div className="flex items-center justify-center gap-2 text-2xl font-semibold text-white mb-1">
                   <span>{teamName}</span>
-                  <Crown size={22} className="text-[#fcce0a]" />
+                  <Crown size={18} className="text-[#fcee0a]" />
                 </div>
-                <div className="text-[#6b7d96] text-xs font-semibold mb-6 tracking-wide">
-                  {onlineMembersCount} / {totalMembersCount} TEAMMATES ONLINE
+                <div className="text-[#8b99aa] text-xs mb-6 tabular-nums">
+                  {onlineMembersCount} of {totalMembersCount} teammates online
                 </div>
 
                 {/* Teammates Avatar Row */}
@@ -848,28 +806,22 @@ export default function PlayPage() {
                     return (
                       <div key={idx} className="flex flex-col items-center gap-1.5">
                         <div className="relative">
-                          <div 
-                            className="w-12 h-12 rounded-full border-2 flex items-center justify-center"
+                          <div
+                            className="w-11 h-11 rounded-full border flex items-center justify-center bg-[#0a0c10]"
                             style={{
-                              borderColor: isYou ? '#00ffaa' : isOnline ? avatarColors[idx % avatarColors.length] : '#334155',
-                              backgroundColor: '#0d1524'
+                              borderColor: isYou ? '#00ffcc' : isOnline ? '#3b475c' : '#232a36',
                             }}
                           >
-                            <Users 
-                              size={18} 
-                              style={{ color: isYou ? '#00ffaa' : isOnline ? avatarColors[idx % avatarColors.length] : '#475569' }} 
+                            <Users
+                              size={16}
+                              style={{ color: isYou ? '#00ffcc' : isOnline ? '#cbd5e1' : '#5e6b7c' }}
                             />
                           </div>
-                          {isYou && (
-                            <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#fcce0a] text-black flex items-center justify-center font-black text-[10px]">
-                              👑
-                            </div>
-                          )}
-                          {isOnline && !isYou && (
-                            <div className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#00ffaa] border-2 border-[#090e18]" />
+                          {isOnline && (
+                            <div className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#3fb950] border-2 border-[#11151c]" />
                           )}
                         </div>
-                        <span className={`text-xs font-bold ${isYou ? 'text-[#00ffaa]' : isOnline ? 'text-zinc-200' : 'text-[#475569]'}`}>
+                        <span className={`text-xs font-medium ${isYou ? 'text-[#00ffcc]' : isOnline ? 'text-[#e6edf3]' : 'text-[#5e6b7c]'}`}>
                           {isYou ? 'You' : member.username}
                         </span>
                       </div>
@@ -878,37 +830,37 @@ export default function PlayPage() {
                 </div>
               </div>
             ) : (
-              <div className="w-full bg-[#090e18] border border-[#00f0ff]/30 p-6 rounded-sm shadow-[0_0_24px_rgba(0,240,255,0.15)] text-center relative overflow-hidden">
-                <div className="text-[#00f0ff] text-[10px] tracking-[0.3em] font-bold uppercase mb-2">
-                  SOLO OPERATOR // READY
+              <div className="w-full bg-[#11151c] border border-[#232a36] p-6 rounded-lg text-center">
+                <div className="text-[#8b99aa] text-xs font-medium mb-1">
+                  Solo player ready
                 </div>
-                <div className="flex items-center justify-center gap-2 text-2xl sm:text-3xl font-black text-white tracking-wider mb-2 drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]">
-                  <span>{currentUsername}@terminal</span>
+                <div className="text-xl sm:text-2xl font-semibold text-white font-mono mb-2">
+                  {currentUsername}
                 </div>
-                <div className="text-[#6b7d96] text-xs font-semibold mb-5 tracking-wide">
-                  INDIVIDUAL COMPETITOR MODE ACTIVE
+                <div className="text-[#8b99aa] text-xs mb-5">
+                  Connected to room {code}
                 </div>
 
-                <div className="flex items-center justify-center gap-3 bg-[#0d1524] border border-[#16273d] p-3 rounded-sm">
-                  <div className="w-3 h-3 rounded-full bg-[#00ffaa] animate-pulse" />
-                  <span className="text-xs font-mono font-bold text-zinc-200">
-                    TERMINAL UPLINK CONNECTED
+                <div className="inline-flex items-center gap-2 bg-[#0a0c10] border border-[#232a36] px-3 py-1.5 rounded-md">
+                  <span className="w-2 h-2 rounded-full bg-[#3fb950]" />
+                  <span className="text-xs text-[#cbd5e1]">
+                    Connected
                   </span>
                 </div>
               </div>
             )}
 
             {/* Game Starts Soon Card */}
-            <div className="w-full bg-[#090e18] border border-[#16273d] p-4 rounded-sm flex items-center gap-4">
-              <div className="w-12 h-12 rounded-sm bg-[#1a1708] border border-[#fcce0a]/50 flex items-center justify-center shrink-0">
-                <Hourglass size={20} className="text-[#fcce0a] animate-spin" style={{ animationDuration: '6s' }} />
+            <div className="w-full bg-[#11151c] border border-[#232a36] p-4 rounded-lg flex items-center gap-3.5">
+              <div className="w-10 h-10 rounded-md bg-[#141922] border border-[#252e3d] flex items-center justify-center shrink-0">
+                <Hourglass size={18} className="text-[#00ffcc]" />
               </div>
               <div className="flex flex-col">
-                <span className="text-[#fcce0a] font-bold text-sm tracking-wider uppercase">
-                  GAME STARTS SOON
+                <span className="text-white font-medium text-sm">
+                  Waiting for host
                 </span>
-                <span className="text-[#6b7d96] text-xs">
-                  Waiting for your host to start the game...
+                <span className="text-[#8b99aa] text-xs">
+                  The game will start as soon as the host begins.
                 </span>
               </div>
             </div>
@@ -924,125 +876,92 @@ export default function PlayPage() {
         {(isQuestionActive || isAnswerSubmitted) && (
           <div className="flex-1 min-h-0 w-full flex flex-col gap-4">
             {/* Mobile / Tablet Compact Telemetry Bar (< lg) */}
-            <div className="lg:hidden bg-[#060c18]/90 border border-[#00f0ff]/30 p-3 rounded-md flex items-center justify-between text-xs font-mono shadow-[0_0_15px_rgba(0,0,0,0.5)]">
+            <div className="lg:hidden bg-[#11151c] border border-[#232a36] p-3 rounded-lg flex items-center justify-between text-xs font-mono">
               <div className="flex items-center gap-3">
-                <span className="text-[#64748b]">ROOM: <span className="text-[#00f0ff] font-bold">{code}</span></span>
-                <span className="text-[#64748b]">SCORE: <span className="text-[#00ffaa] font-bold">{liveScore}</span></span>
+                <span className="text-[#8b99aa]">Room <span className="text-white font-semibold tabular-nums">{code}</span></span>
+                <span className="text-[#8b99aa]">Score <span className="text-[#00ffcc] font-semibold tabular-nums">{liveScore}</span></span>
               </div>
-              <div className="flex items-center gap-3">
-                <span className="text-[#64748b]">RANK: <span className="text-[#fcce0a] font-bold">{liveRank}</span></span>
-                <span className="px-1.5 py-0.5 bg-[#00f0ff]/10 border border-[#00f0ff]/40 text-[#00f0ff] text-[10px] font-bold rounded-sm uppercase">
-                  {isTeamsMode ? 'SQUAD' : 'SOLO'}
-                </span>
+              <div className="flex items-center gap-2.5">
+                <span className="text-[#8b99aa]">Rank <span className="text-white font-semibold tabular-nums">{liveRank}</span></span>
                 {isTeamsMode && (
-                  <button 
+                  <button
                     type="button"
                     onClick={() => setIsMobileChatOpen(true)}
-                    className="px-2 py-0.5 bg-[#d946ef]/20 border border-[#d946ef]/60 text-[#d946ef] text-[10px] font-bold rounded-sm uppercase flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 bg-[#141922] border border-[#252e3d] text-[#e6edf3] text-xs font-sans font-medium rounded-md flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Users size={10} />
-                    <span>CHAT</span>
+                    <Users size={12} />
+                    <span>Chat</span>
                   </button>
                 )}
               </div>
             </div>
 
-            {/* Desktop 3-Column Cyberpunk Grid (Proportions: 18-20% left, 60-62% center, 18-20% right) */}
-            <div className="grid grid-cols-1 lg:grid-cols-[250px_minmax(0,1fr)_250px] xl:grid-cols-[270px_minmax(0,1fr)_270px] 2xl:grid-cols-[290px_minmax(0,1fr)_290px] gap-6 w-full flex-1 min-h-0 items-start">
-              
-              {/* ── LEFT COLUMN: SESSION & YOUR STATS ────────────────── */}
-              <div className="hidden lg:flex flex-col gap-4 h-full">
-                {/* Panel 1: SESSION */}
-                <div className="bg-[#060c18]/90 backdrop-blur-md border border-[#00f0ff]/30 p-4 rounded-lg shadow-[0_0_24px_rgba(0,0,0,0.7)]">
-                  <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[#14243b]">
-                    <div className="flex items-center gap-2">
-                      <div className="w-2 h-2 rounded-full bg-[#00ffaa] shadow-[0_0_6px_#00ffaa]" />
-                      <span className="text-[#00f0ff] font-black text-xs tracking-widest uppercase font-mono">SESSION</span>
-                    </div>
-                    <CyanPulseWaveform />
+            {/* Desktop 3-Column Layout */}
+            <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)_250px] gap-6 w-full flex-1 min-h-0 items-start">
+
+              {/* ── LEFT COLUMN: SESSION & STATS ────────────────── */}
+              <div className="hidden lg:flex flex-col gap-4">
+                <div className="bg-[#11151c] border border-[#232a36] p-4 rounded-lg">
+                  <div className="pb-2.5 mb-3 border-b border-[#1d2430] text-xs font-medium text-[#8b99aa]">
+                    Session
                   </div>
-                  <div className="space-y-3 font-mono text-xs">
+                  <div className="space-y-2.5 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="text-[#64748b] tracking-wider">ROOM CODE</span>
-                      <span className="text-[#00f0ff] font-black tracking-widest text-sm">{code}</span>
+                      <span className="text-[#8b99aa]">Room</span>
+                      <span className="text-[#00ffcc] font-mono font-semibold tabular-nums">{code}</span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-[#64748b] tracking-wider">MODE</span>
-                      <span className="text-white font-bold">{isTeamsMode ? 'SQUAD' : 'SOLO'}</span>
+                      <span className="text-[#8b99aa]">Mode</span>
+                      <span className="text-white font-medium">{isTeamsMode ? 'Squad' : 'Solo'}</span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-[#64748b] tracking-wider">CATEGORY</span>
-                      <span className="text-white font-bold uppercase truncate max-w-[130px] text-right">{gameCategory}</span>
+                      <span className="text-[#8b99aa]">Category</span>
+                      <span className="text-white font-medium truncate max-w-[130px] text-right">{gameCategory}</span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-[#64748b] tracking-wider">DIFFICULTY</span>
+                      <span className="text-[#8b99aa]">Difficulty</span>
                       {renderDifficultyBlocks(gameDifficulty)}
                     </div>
                   </div>
                 </div>
 
-                {/* Panel 2: YOUR STATS */}
-                <div className="bg-[#060c18]/90 backdrop-blur-md border border-[#00f0ff]/30 p-4 rounded-lg shadow-[0_0_24px_rgba(0,0,0,0.7)]">
-                  <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[#14243b]">
-                    <div className="flex items-center gap-2">
-                      <div className="w-4 h-4 rounded-full border border-[#00f0ff] flex items-center justify-center">
-                        <User size={10} className="text-[#00f0ff]" />
-                      </div>
-                      <span className="text-[#00f0ff] font-black text-xs tracking-widest uppercase font-mono">YOUR STATS</span>
-                    </div>
-                    <CyanPulseWaveform />
+                <div className="bg-[#11151c] border border-[#232a36] p-4 rounded-lg">
+                  <div className="pb-2.5 mb-3 border-b border-[#1d2430] text-xs font-medium text-[#8b99aa]">
+                    Your stats
                   </div>
-                  <div className="space-y-3 font-mono text-xs">
+                  <div className="space-y-2.5 text-xs">
                     <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-[#64748b]">
-                        <Trophy size={13} className="text-[#00ffaa]" />
-                        <span>SCORE</span>
-                      </div>
-                      <span className="text-[#00f0ff] font-black text-sm">{liveScore}</span>
+                      <span className="text-[#8b99aa]">Score</span>
+                      <span className="text-[#00ffcc] font-mono font-semibold text-sm tabular-nums">{liveScore}</span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-[#64748b]">
-                        <User size={13} className="text-[#00f0ff]" />
-                        <span>RANK</span>
-                      </div>
-                      <span className="text-white font-black text-sm">{liveRank}</span>
+                      <span className="text-[#8b99aa]">Rank</span>
+                      <span className="text-white font-mono font-semibold text-sm tabular-nums">{liveRank}</span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-[#64748b]">
-                        <CheckCircle2 size={13} className="text-[#00ffaa]" />
-                        <span>CORRECT</span>
-                      </div>
-                      <span className="text-white font-black text-sm">{correctCount} / {totalAnsweredSoFar}</span>
+                      <span className="text-[#8b99aa]">Correct</span>
+                      <span className="text-white font-mono font-medium tabular-nums">{correctCount} / {totalAnsweredSoFar}</span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-[#64748b]">
-                        <Flame size={13} className="text-[#ff5533]" />
-                        <span>STREAK</span>
-                      </div>
-                      <span className="text-white font-black text-sm">{streakCount}</span>
+                      <span className="text-[#8b99aa]">Streak</span>
+                      <span className="text-white font-mono font-medium tabular-nums">{streakCount}</span>
                     </div>
                   </div>
-                </div>
-
-                {/* Floating Bottom Navigation Markings */}
-                <div className="mt-auto pt-6 pb-2 flex flex-col gap-0.5 text-[11px] font-mono font-bold tracking-[0.25em] text-[#00f0ff]/60 select-none">
-                  <div>EXPLORE</div>
-                  <div>LEARN</div>
-                  <div>COMPETE</div>
-                  <div className="text-[#00f0ff] animate-pulse text-xs mt-0.5">&gt;_</div>
                 </div>
               </div>
 
-              {/* ── CENTER COLUMN: CENTRAL QUESTION CARD ──────────────── */}
-              <div className="flex flex-col bg-[#060c18]/95 backdrop-blur-md border-2 border-[#00f0ff]/50 rounded-xl p-6 sm:p-7 shadow-[0_0_35px_rgba(0,240,255,0.12)] min-h-[500px] justify-between">
+              {/* ── CENTER COLUMN: CHALLENGE CARD ──────────────── */}
+              <div className="relative flex flex-col bg-[#0d1118] border border-[#283446] shadow-[4px_4px_0px_#000] p-5 sm:p-7 min-h-[480px] justify-between">
+                <div className="absolute -top-px -left-px w-3 h-3 border-t-2 border-l-2 border-[#00ffcc] pointer-events-none" />
+                <div className="absolute -bottom-px -right-px w-3 h-3 border-b-2 border-r-2 border-[#00ffcc] pointer-events-none" />
                 <div>
                   {/* Question Badges */}
-                  <div className="flex items-center gap-2.5 mb-5">
-                    <span className="px-3 py-1 bg-[#1a1708] border border-[#fcce0a] text-[#fcce0a] text-xs font-black tracking-widest uppercase rounded-sm shadow-[0_0_8px_rgba(252,206,10,0.2)]">
-                      {currentChallenge?.points || 100} POINTS
+                  <div className="flex items-center gap-2 mb-5">
+                    <span className="px-2.5 py-1 bg-[#141922] border border-[#fcee0a]/40 text-[#fcee0a] text-xs font-bold tabular-nums uppercase">
+                      {currentChallenge?.points || 100} PTS
                     </span>
-                    <span className="px-3 py-1 bg-[#23122e] border border-[#d946ef] text-[#d946ef] text-xs font-black tracking-widest uppercase rounded-sm shadow-[0_0_8px_rgba(217,70,239,0.2)]">
-                      {isExploratory ? `TACTICAL MISSION // ${String(activeTemplate || 'MISSION').replace(/_/g, ' ')}` : (isMultiChoice ? 'MULTIPLE CHOICE' : 'SINGLE CHOICE')}
+                    <span className="px-2.5 py-1 bg-[#141922] border border-[#283446] text-[#cbd5e1] text-xs font-semibold uppercase">
+                      {isExploratory ? String(activeTemplate || 'Mission').replace(/_/g, ' ') : (isMultiChoice ? 'Multiple choice' : 'Single choice')}
                     </span>
                   </div>
 
@@ -1107,20 +1026,20 @@ export default function PlayPage() {
                               type="button"
                               disabled={submitted || isSubmitting}
                               onClick={() => handleSelectOption(opt)}
-                              className={`w-full p-3.5 sm:p-4 rounded-md border text-left flex items-center gap-4 transition-all ${
-                                isSelected 
-                                  ? 'border-2 border-[#00f0ff] bg-[rgba(0,240,255,0.06)] shadow-[0_0_18px_rgba(0,240,255,0.22)]' 
-                                  : 'border border-[#142338] bg-[#070e1c] hover:border-[#00f0ff]/40 hover:bg-[#0b162a]'
+                              className={`w-full p-3.5 sm:p-4 rounded-md border text-left flex items-center gap-3.5 transition-colors ${
+                                isSelected
+                                  ? 'border-[#00ffcc] bg-[#00ffcc]/6'
+                                  : 'border-[#232a36] bg-[#0a0c10] hover:border-[#3b475c] hover:bg-[#141922]'
                               } ${submitted ? 'cursor-default' : 'cursor-pointer'}`}
                             >
-                              <div className={`w-9 h-9 rounded-sm flex items-center justify-center font-black text-xs font-mono shrink-0 transition-colors ${
-                                isSelected 
-                                  ? 'bg-[#00f0ff] text-black shadow-[0_0_10px_#00f0ff]' 
-                                  : 'bg-[#0f1b2d] text-[#8ea4c0] border border-[#1e3452]'
+                              <div className={`w-8 h-8 rounded-sm flex items-center justify-center font-semibold text-xs font-mono shrink-0 transition-colors ${
+                                isSelected
+                                  ? 'bg-[#00ffcc] text-[#050608]'
+                                  : 'bg-[#141922] text-[#8b99aa] border border-[#252e3d]'
                               }`}>
                                 {letter}
                               </div>
-                              <span className={`font-bold text-sm sm:text-base font-mono tracking-wide ${isSelected ? 'text-white' : 'text-[#cbd5e1]'}`}>
+                              <span className={`font-medium text-sm sm:text-base ${isSelected ? 'text-white' : 'text-[#cbd5e1]'}`}>
                                 {opt}
                               </span>
                             </button>
@@ -1144,29 +1063,29 @@ export default function PlayPage() {
                       type="button"
                       disabled={!selectedAnswer || isSubmitting}
                       onClick={handleSubmitAnswer}
-                      className={`w-full py-4 px-6 font-black text-sm tracking-widest uppercase transition-all rounded-sm flex items-center justify-center gap-2 ${
+                      className={`w-full py-3.5 px-6 font-bold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-2 ${
                         selectedAnswer && !isSubmitting
-                          ? 'bg-[#00f0ff] hover:bg-[#3bf5ff] text-black shadow-[0_0_24px_rgba(0,240,255,0.5)] cursor-pointer'
-                          : 'bg-[#152233] text-[#5e6b7c] border border-[#23354d] cursor-not-allowed'
+                          ? 'bg-[#00ffcc] hover:bg-[#20ffd4] text-[#050608] border border-black shadow-[3px_3px_0px_#000] cursor-pointer'
+                          : 'bg-[#141922] text-[#5e6b7c] border border-[#232a36] cursor-not-allowed'
                       }`}
                     >
-                      {isSubmitting ? 'SUBMITTING...' : 'SUBMIT ANSWER'}
-                      <ArrowRight size={16} className="stroke-[3]" />
+                      {isSubmitting ? 'SUBMITTING...' : '> SUBMIT ANSWER'}
+                      <ArrowRight size={15} />
                     </button>
                   ) : (
                     <div className="space-y-3">
-                      <div className="w-full py-4 px-6 bg-[rgba(0,240,255,0.08)] border-2 border-[#00f0ff] text-[#00f0ff] font-mono font-black text-sm tracking-widest uppercase rounded-sm flex items-center justify-center gap-2.5 shadow-[0_0_20px_rgba(0,240,255,0.25)]">
-                        <CheckCircle2 size={18} className="text-[#00ffaa]" />
-                        <span>Answer submitted. Locked // Waiting for host reveal</span>
+                      <div className="w-full py-3.5 px-6 bg-[#00ffcc]/10 border border-[#00ffcc]/40 text-[#00ffcc] font-medium text-sm rounded-md flex items-center justify-center gap-2">
+                        <CheckCircle2 size={16} />
+                        <span>Answer submitted — waiting for host reveal</span>
                       </div>
                       {isTeamsMode && (
-                        <div className="bg-[#0b1320] border border-[#142338] px-4 py-2.5 rounded-sm flex items-center justify-between text-xs font-mono">
-                          <div className="flex items-center gap-2 text-[#c084fc]">
+                        <div className="bg-[#0a0c10] border border-[#1d2430] px-4 py-2.5 rounded-md flex items-center justify-between text-xs">
+                          <div className="flex items-center gap-2 text-[#cbd5e1]">
                             <Users size={14} />
-                            <span className="font-bold uppercase">{teamName}</span>
+                            <span className="font-medium">{teamName}</span>
                           </div>
-                          <span className="text-zinc-300 font-bold">
-                            {answeredCount} / {teamTotalMembers} TEAMMATES ANSWERED
+                          <span className="text-[#8b99aa] font-mono tabular-nums">
+                            {answeredCount} / {teamTotalMembers} answered
                           </span>
                         </div>
                       )}
@@ -1176,127 +1095,107 @@ export default function PlayPage() {
 
                 {/* Mobile Floating Action Tray for Fast Submissions */}
                 {!isExploratory && !submitted && (
-                  <div className="lg:hidden fixed bottom-0 left-0 right-0 p-3 bg-[#060c18]/95 border-t border-[#00f0ff]/40 backdrop-blur-md z-30 flex items-center gap-2 shadow-[0_-4px_20px_rgba(0,0,0,0.8)]">
+                  <div className="lg:hidden fixed bottom-0 left-0 right-0 p-3 bg-[#0d1016] border-t border-[#1d2430] z-30 flex items-center gap-2">
                     <button
                       type="button"
                       disabled={!selectedAnswer || isSubmitting}
                       onClick={handleSubmitAnswer}
-                      className={`w-full py-3 px-4 font-black text-xs tracking-widest uppercase transition-all rounded-sm flex items-center justify-center gap-2 ${
+                      className={`w-full py-3 px-4 font-semibold text-sm transition-colors rounded-md flex items-center justify-center gap-2 ${
                         selectedAnswer && !isSubmitting
-                          ? 'bg-[#00f0ff] text-black shadow-[0_0_16px_rgba(0,240,255,0.6)] cursor-pointer'
-                          : 'bg-[#152233] text-[#5e6b7c] border border-[#23354d] cursor-not-allowed'
+                          ? 'bg-[#00ffcc] text-[#050608] cursor-pointer'
+                          : 'bg-[#161c24] text-[#5e6b7c] border border-[#232a36] cursor-not-allowed'
                       }`}
                     >
-                      {isSubmitting ? 'SUBMITTING...' : 'SUBMIT ANSWER'}
-                      <ArrowRight size={14} className="stroke-[3]" />
+                      {isSubmitting ? 'Submitting...' : 'Submit answer'}
+                      <ArrowRight size={15} />
                     </button>
                   </div>
                 )}
               </div>
 
               {/* ── RIGHT COLUMN: PROGRESS & QUESTION INFO / TEAM CHAT ── */}
-              <div className="hidden lg:flex flex-col gap-4 h-full">
+              <div className="hidden lg:flex flex-col gap-4">
                 {/* Panel 3: PROGRESS */}
-                <div className="bg-[#060c18]/90 backdrop-blur-md border border-[#00f0ff]/30 p-4 rounded-lg shadow-[0_0_24px_rgba(0,0,0,0.7)]">
-                  <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[#14243b]">
-                    <div className="flex items-center gap-2">
-                      <Activity size={14} className="text-[#00ffaa]" />
-                      <span className="text-[#00f0ff] font-black text-xs tracking-widest uppercase font-mono">PROGRESS</span>
-                    </div>
-                    <CyanPulseWaveform />
+                <div className="bg-[#11151c] border border-[#232a36] p-4 rounded-lg">
+                  <div className="pb-2.5 mb-3 border-b border-[#1d2430] text-xs font-medium text-[#8b99aa]">
+                    Progress
                   </div>
-                  <div className="font-mono">
-                    <div className="text-xl sm:text-2xl font-black text-white mb-2">
+                  <div>
+                    <div className="text-xl font-mono font-semibold text-white mb-2 tabular-nums">
                       {currentQuestionIdx + 1} / {totalQuestions}
                     </div>
-                    {/* Segmented Progress Blocks */}
-                    <div className="grid grid-cols-10 gap-1 my-2.5">
-                      {Array.from({ length: 20 }).map((_, idx) => {
-                        const activeThreshold = Math.round(((currentQuestionIdx + 1) / totalQuestions) * 20);
-                        const isFilled = idx < activeThreshold;
-                        return (
-                          <div 
-                            key={idx}
-                            className={`h-3 rounded-xs transition-colors ${
-                              isFilled 
-                                ? 'bg-[#00f0ff] shadow-[0_0_8px_rgba(0,240,255,0.7)]' 
-                                : 'bg-[#0e1826]'
-                            }`}
-                          />
-                        );
-                      })}
+                    <div className="w-full h-2 bg-[#161c24] rounded-full overflow-hidden my-2">
+                      <div
+                        className="h-full bg-[#00ffcc] rounded-full transition-[width] duration-200"
+                        style={{ width: `${Math.round(((currentQuestionIdx + 1) / totalQuestions) * 100)}%` }}
+                      />
                     </div>
-                    <div className="text-[11px] font-bold text-[#64748b] tracking-wider uppercase mt-1">
-                      {Math.round(((currentQuestionIdx + 1) / totalQuestions) * 100)}% COMPLETE
+                    <div className="text-xs text-[#8b99aa] tabular-nums">
+                      {Math.round(((currentQuestionIdx + 1) / totalQuestions) * 100)}% complete
                     </div>
                   </div>
                 </div>
 
                 {/* Panel 4: In Solo Mode -> QUESTION INFO; In Squad Mode -> Tabbed TEAM CHAT & QUESTION INFO */}
                 {!isTeamsMode ? (
-                  <div className="bg-[#060c18]/90 backdrop-blur-md border border-[#00f0ff]/30 p-4 rounded-lg shadow-[0_0_24px_rgba(0,0,0,0.7)]">
-                    <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[#14243b]">
-                      <div className="flex items-center gap-2">
-                        <Info size={14} className="text-[#00f0ff]" />
-                        <span className="text-[#00f0ff] font-black text-xs tracking-widest uppercase font-mono">QUESTION INFO</span>
-                      </div>
-                      <CyanPulseWaveform />
+                  <div className="bg-[#11151c] border border-[#232a36] p-4 rounded-lg">
+                    <div className="pb-2.5 mb-3 border-b border-[#1d2430] text-xs font-medium text-[#8b99aa]">
+                      Question details
                     </div>
-                    <div className="space-y-3 font-mono text-xs">
+                    <div className="space-y-2.5 text-xs">
                       <div className="flex items-center justify-between">
-                        <span className="text-[#64748b] tracking-wider">TYPE</span>
-                        <span className="text-white font-bold">{isMultiChoice ? 'MULTIPLE CHOICE' : 'SINGLE CHOICE'}</span>
+                        <span className="text-[#8b99aa]">Type</span>
+                        <span className="text-white font-medium">{isMultiChoice ? 'Multiple choice' : 'Single choice'}</span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-[#64748b] tracking-wider">POINTS</span>
-                        <span className="text-white font-bold">{currentChallenge?.points || 100}</span>
+                        <span className="text-[#8b99aa]">Points</span>
+                        <span className="text-white font-mono font-medium tabular-nums">{currentChallenge?.points || 100}</span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-[#64748b] tracking-wider">TIME LIMIT</span>
-                        <span className="text-white font-bold">{currentChallenge?.timerSecs || 30} seconds</span>
+                        <span className="text-[#8b99aa]">Time limit</span>
+                        <span className="text-white font-mono font-medium tabular-nums">{currentChallenge?.timerSecs || 30}s</span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-[#64748b] tracking-wider">CATEGORY</span>
-                        <span className="text-white font-bold uppercase truncate max-w-[130px] text-right">{gameCategory}</span>
+                        <span className="text-[#8b99aa]">Category</span>
+                        <span className="text-white font-medium truncate max-w-[130px] text-right">{gameCategory}</span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-[#64748b] tracking-wider">DIFFICULTY</span>
+                        <span className="text-[#8b99aa]">Difficulty</span>
                         {renderDifficultyBlocks(gameDifficulty)}
                       </div>
                     </div>
                   </div>
                 ) : (
-                  <div className="flex flex-col bg-[#060c18]/90 backdrop-blur-md border border-[#00f0ff]/30 rounded-lg shadow-[0_0_24px_rgba(0,0,0,0.7)] overflow-hidden min-h-[350px]">
-                    {/* Squad Tab Header: TEAM CHAT & INTEL */}
-                    <div className="bg-[#0b1320] border-b border-[#142338] px-3 py-2 flex items-center justify-between">
-                      <div className="flex items-center gap-1.5">
+                  <div className="flex flex-col bg-[#11151c] border border-[#232a36] rounded-lg overflow-hidden min-h-[340px]">
+                    <div className="bg-[#0d1016] border-b border-[#1d2430] px-3 py-2 flex items-center justify-between">
+                      <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => setSquadTab('CHAT')}
-                          className={`px-2.5 py-1 text-xs font-black tracking-widest uppercase font-mono rounded-xs transition-colors flex items-center gap-1.5 cursor-pointer ${
-                            squadTab === 'CHAT' 
-                              ? 'bg-[#00f0ff]/20 text-[#00f0ff] border border-[#00f0ff]/40 shadow-[0_0_8px_rgba(0,240,255,0.3)]' 
-                              : 'text-[#64748b] hover:text-white'
+                          className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors flex items-center gap-1.5 cursor-pointer ${
+                            squadTab === 'CHAT'
+                              ? 'bg-[#1b222e] text-white'
+                              : 'text-[#8b99aa] hover:text-white'
                           }`}
                         >
                           <Users size={12} />
-                          <span>TEAM CHAT</span>
+                          <span>Team chat</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setSquadTab('INFO')}
-                          className={`px-2.5 py-1 text-xs font-black tracking-widest uppercase font-mono rounded-xs transition-colors flex items-center gap-1.5 cursor-pointer ${
-                            squadTab === 'INFO' 
-                              ? 'bg-[#00f0ff]/20 text-[#00f0ff] border border-[#00f0ff]/40 shadow-[0_0_8px_rgba(0,240,255,0.3)]' 
-                              : 'text-[#64748b] hover:text-white'
+                          className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors flex items-center gap-1.5 cursor-pointer ${
+                            squadTab === 'INFO'
+                              ? 'bg-[#1b222e] text-white'
+                              : 'text-[#8b99aa] hover:text-white'
                           }`}
                         >
                           <Info size={12} />
-                          <span>INTEL</span>
+                          <span>Info</span>
                         </button>
                       </div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#00ffaa]">
-                        ● {onlineMembersCount} ONLINE
+                      <span className="text-[11px] text-[#3fb950] tabular-nums">
+                        {onlineMembersCount} online
                       </span>
                     </div>
 

@@ -55,17 +55,19 @@ export default function DashboardPage() {
       <DesignerLayout>
         <div style={{ maxWidth: 720, margin: '0 auto', marginTop: 32 }}>
           <div className="mb-8">
-            <div className="text-[10px] font-bold tracking-[0.3em] text-[var(--term-cyan)] mb-1">// SYSTEM ACCESS</div>
-            <h1 className="font-mono font-black text-3xl uppercase tracking-tight text-white">
-              SELECT <span className="text-[var(--term-cyan)]">CLUB</span>
+            <h1 className="font-sans font-semibold text-2xl sm:text-3xl tracking-tight text-white">
+              Select a club
             </h1>
+            <p className="text-sm text-[#8b99aa] mt-1">
+              Choose a club workspace to manage games and events.
+            </p>
           </div>
 
           {(!clubs || clubs.length === 0) ? (
-            <BrutalistPanel title="SYSTEM NOTICE">
-              <div className="p-6">
-                <p className="font-mono text-sm text-[var(--term-text-secondary)]">
-                  // ACCOUNT NOT ASSOCIATED WITH ANY CLUBS — CONTACT ADMINISTRATOR
+            <BrutalistPanel title="Notice">
+              <div className="p-2">
+                <p className="text-sm text-[var(--term-text-secondary)]">
+                  Your account is not associated with any clubs yet. Contact an administrator.
                 </p>
               </div>
             </BrutalistPanel>
@@ -75,15 +77,14 @@ export default function DashboardPage() {
                 <div
                   key={club.id}
                   onClick={() => navigate(`/clubs/${club.id}`)}
-                  className="flex items-center justify-between p-5 border border-[var(--term-border-muted)] bg-[var(--term-bg-surface)] hover:bg-[var(--term-bg-elevated)] hover:border-[var(--term-cyan)] cursor-pointer transition-all group"
+                  className="flex items-center justify-between p-5 rounded-lg border border-[#232a36] bg-[#11151c] hover:bg-[#141922] hover:border-[#3b475c] cursor-pointer transition-colors group"
                 >
                   <div>
-                    <div className="text-[10px] font-bold tracking-widest text-[var(--term-text-muted)] mb-1">// CLUB NODE</div>
-                    <h2 className="font-mono font-black text-xl uppercase tracking-tight text-white group-hover:text-[var(--term-cyan)] transition-colors">{club.name}</h2>
-                    <p className="font-mono text-xs text-[var(--term-text-secondary)] mt-1">{club.focus || 'NO FOCUS DEFINED'}</p>
+                    <h2 className="font-sans font-semibold text-lg text-white group-hover:text-[#00ffcc] transition-colors">{club.name}</h2>
+                    <p className="text-xs text-[#8b99aa] mt-1">{club.focus || 'General'}</p>
                   </div>
                   <BrutalistButton variant="primary" className="px-4 py-2 text-xs">
-                    ENTER SYSTEM →
+                    Open
                   </BrutalistButton>
                 </div>
               ))}
@@ -109,47 +110,43 @@ export default function DashboardPage() {
       <div style={{ maxWidth: 1200, margin: '0 auto' }}>
 
         {/* Header */}
-        <div className="mb-8">
-          <div className="text-[10px] font-bold tracking-[0.3em] text-[var(--term-cyan)] mb-1">// CLUB CENTER</div>
-          <h1 className="font-mono font-black text-3xl uppercase tracking-tight text-white">
-            {currentClub?.name || 'CLUB'} <span className="text-[var(--term-cyan)]">COMMAND</span>
+        <div className="mb-6">
+          <h1 className="font-sans font-semibold text-2xl sm:text-3xl tracking-tight text-white">
+            {currentClub?.name || 'Club'}
           </h1>
-          <p className="font-mono text-xs text-[var(--term-text-secondary)] mt-1">
-            FOCUS: {currentClub?.focus?.toUpperCase() || 'UNKNOWN'} // OPERATOR: {((user as any)?.username || user?.name || user?.email || 'ADMIN').toUpperCase()}
+          <p className="text-xs text-[#8b99aa] mt-1">
+            {currentClub?.focus || 'General'} · {((user as any)?.username || user?.name || user?.email || 'Admin')}
           </p>
         </div>
 
-        {/* Telemetry Metrics Row */}
+        {/* Metrics Row */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-          <div className="bg-[#0f1319] border border-[#2d3848] p-3 shadow-[2px_2px_0px_#000]">
-            <div className="font-mono text-[9px] font-bold tracking-widest text-[var(--term-text-muted)] mb-0.5">TOTAL EVENTS</div>
-            <div className="font-mono font-black text-2xl text-[var(--term-blue)]">{events.length}</div>
+          <div className="bg-[#11151c] border border-[#232a36] rounded-lg p-4">
+            <div className="text-xs text-[#8b99aa] mb-1">Events</div>
+            <div className="font-mono font-semibold text-2xl text-white tabular-nums">{events.length}</div>
           </div>
-          <div className="bg-[#0f1319] border border-[#2d3848] p-3 shadow-[2px_2px_0px_#000]">
-            <div className="font-mono text-[9px] font-bold tracking-widest text-[var(--term-text-muted)] mb-0.5">PUBLISHED GAMES</div>
-            <div className="font-mono font-black text-2xl text-[var(--term-cyan)]">{publishedGames.length}</div>
+          <div className="bg-[#11151c] border border-[#232a36] rounded-lg p-4">
+            <div className="text-xs text-[#8b99aa] mb-1">Published games</div>
+            <div className="font-mono font-semibold text-2xl text-[#00ffcc] tabular-nums">{publishedGames.length}</div>
           </div>
-          <div className="bg-[#0f1319] border border-[#2d3848] p-3 shadow-[2px_2px_0px_#000]">
-            <div className="font-mono text-[9px] font-bold tracking-widest text-[var(--term-text-muted)] mb-0.5">TOTAL QUESTIONS</div>
-            <div className="font-mono font-black text-2xl text-[var(--term-yellow)]">{totalQuestions}</div>
+          <div className="bg-[#11151c] border border-[#232a36] rounded-lg p-4">
+            <div className="text-xs text-[#8b99aa] mb-1">Questions</div>
+            <div className="font-mono font-semibold text-2xl text-white tabular-nums">{totalQuestions}</div>
           </div>
-          <div className="bg-[#0f1319] border border-[#2d3848] p-3 shadow-[2px_2px_0px_#000]">
-            <div className="font-mono text-[9px] font-bold tracking-widest text-[var(--term-text-muted)] mb-0.5">REGISTERED SCENARIOS</div>
-            <div className="font-mono font-black text-2xl text-white">{games.length}</div>
+          <div className="bg-[#11151c] border border-[#232a36] rounded-lg p-4">
+            <div className="text-xs text-[#8b99aa] mb-1">Total games</div>
+            <div className="font-mono font-semibold text-2xl text-white tabular-nums">{games.length}</div>
           </div>
         </div>
 
         {/* Full-width Games Archive */}
         <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-between border-b-2 border-[#1a222e] pb-2">
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 bg-[#00ffcc]" />
-              <span className="font-mono text-xs font-black text-white tracking-widest uppercase">
-                GAMES ARCHIVE & ENGINE REGISTRY
-              </span>
-            </div>
-            <span className="text-[10px] text-[#5e6b7c] font-mono">
-              {games.length} REGISTERED SCENARIO(S)
+          <div className="flex items-center justify-between border-b border-[#1d2430] pb-2">
+            <span className="text-sm font-semibold text-white">
+              Games library
+            </span>
+            <span className="text-xs text-[#8b99aa] tabular-nums">
+              {games.length} games
             </span>
           </div>
 

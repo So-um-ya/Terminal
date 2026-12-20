@@ -657,105 +657,92 @@ export default function SessionHostPage() {
     }));
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#050608] font-mono text-[#e6edf3] select-none overflow-x-hidden w-full max-w-full">
-      
-      {/* Background Cyber Grid */}
-      <div
-        className="fixed inset-0 pointer-events-none z-0"
-        style={{
-          backgroundImage: 'linear-gradient(rgba(0,255,204,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(0,255,204,0.02) 1px, transparent 1px)',
-          backgroundSize: '40px 40px',
-        }}
-      />
-
+    <div className="min-h-screen flex flex-col bg-[#0a0c10] font-sans text-[#e6edf3] select-none overflow-x-clip w-full max-w-full">
       {/* ─────────────────────────────────────────────────────────────
           1. TOP HEADER
       ───────────────────────────────────────────────────────────── */}
-      <header className="relative z-40 w-full max-w-full overflow-x-hidden bg-[#0a0c10] border-b-2 border-[#16202c] px-2.5 sm:px-4 py-2 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+      <header className="relative z-40 w-full max-w-full overflow-x-clip bg-[#0d1016] border-b border-[#1d2430] px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-3">
         {/* Brand & Game Meta */}
         <div className="flex items-center gap-3">
           <TerminalBackButton
             to={clubId ? `/clubs/${clubId}` : '/gm?tab=sessions'}
-            label="[BACK]"
+            label="Back"
             hasUnsavedChanges={!isEnded}
             unsavedMessage="Session is active. Return to GM workspace?"
           />
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 bg-[#00ffcc] flex items-center justify-center border-2 border-black shadow-[2px_2px_0px_#000]">
-              <span className="text-black font-black text-sm">&gt;_</span>
+            <div className="w-7 h-7 rounded-md bg-[#141922] border border-[#252e3d] flex items-center justify-center">
+              <span className="text-[#00ffcc] font-mono font-semibold text-xs">&gt;_</span>
             </div>
             <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-black text-xs tracking-wider text-white uppercase" style={{ fontFamily: "'Orbitron', sans-serif" }}>
-                  TERMINAL
+              <div className="flex items-center gap-2">
+                <span className="font-mono font-semibold text-sm text-white">
+                  Terminal
                 </span>
-                <span className="text-[9px] text-[#00ffcc] tracking-[0.2em] uppercase font-bold">
-                  LIVE GAME HOST
+                <span className="text-xs text-[#8b99aa]">
+                  Host control
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-[10px] text-[#8b99aa]">
-                <span className="text-white font-bold uppercase truncate max-w-[200px]">
-                  {sessionData.game?.name || sessionData.currentGame?.name || sessionData.event?.name || 'LIVE GAME'}
+              <div className="flex items-center gap-2 text-xs text-[#8b99aa]">
+                <span className="text-white font-medium truncate max-w-[200px]">
+                  {sessionData.game?.name || sessionData.currentGame?.name || sessionData.event?.name || 'Live game'}
                 </span>
-                <span>•</span>
-                <span className="text-[#00ffcc]">{totalQuestions} QUESTIONS</span>
-                <span>•</span>
-                <span>{displayChallenge?.timeLimit || 30}s PER QUESTION</span>
-                <span>•</span>
-                <span className="text-[#a855f7]">{sessionData.game?.teamsEnabled ? 'TEAMS MODE' : 'SOLO MODE'}</span>
+                <span>·</span>
+                <span className="tabular-nums">{totalQuestions} questions</span>
+                <span>·</span>
+                <span className="tabular-nums">{displayChallenge?.timeLimit || 30}s</span>
+                <span>·</span>
+                <span>{sessionData.game?.teamsEnabled ? 'Teams' : 'Solo'}</span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Room Code, Live Status, Stage Launcher, Audience Toggle, GM Badge */}
-        <div className="flex items-center gap-2.5">
-          {/* Dedicated Stage / Projector Link */}
+        {/* Room Code, Live Status, Stage Launcher, Audience Toggle */}
+        <div className="flex items-center gap-2">
           <a
             href={`/stage/${code}`}
             target="_blank"
             rel="noopener noreferrer"
             title="Open Projector Stage display in a new tab"
-            className="term-touch-target min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 bg-[#161c24] hover:bg-[#1f2733] text-[#00ffcc] border border-[#00ffcc] text-[10px] font-black uppercase shadow-[2px_2px_0_#000] transition-all term-focus-ring cursor-pointer"
+            className="min-h-[36px] flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#141922] hover:bg-[#1b222e] text-[#00ffcc] border border-[#252e3d] text-xs font-medium transition-colors cursor-pointer"
           >
-            <Monitor size={12} />
-            <span className="hidden sm:inline">PROJECTOR STAGE</span>
-            <ExternalLink size={10} />
+            <Monitor size={13} />
+            <span className="hidden sm:inline">Stage view</span>
+            <ExternalLink size={11} />
           </a>
 
-          {/* Audience Safe Mode Preview Toggle */}
           <button
             onClick={() => setIsAudienceMode(v => !v)}
             title={isAudienceMode ? 'Disable Audience Privacy (Show GM controls)' : 'Enable Audience Mode (Hide GM controls for student projector)'}
-            className={`term-touch-target min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-black uppercase border transition-all term-focus-ring cursor-pointer ${
-
+            className={`min-h-[36px] flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
               isAudienceMode
-                ? 'bg-[rgba(252,238,10,0.2)] text-[#fcee0a] border-[#fcee0a]'
-                : 'bg-[#161c24] text-[#8b99aa] hover:text-white border-[#2d3848]'
+                ? 'bg-[#fcee0a]/15 text-[#fcee0a] border-[#fcee0a]/50'
+                : 'bg-[#141922] text-[#cbd5e1] hover:text-white border-[#252e3d]'
             }`}
           >
-            {isAudienceMode ? <EyeOff size={12} /> : <Eye size={12} />}
-            <span className="hidden md:inline">{isAudienceMode ? 'AUDIENCE SAFE [ON]' : 'AUDIENCE PREVIEW'}</span>
+            {isAudienceMode ? <EyeOff size={13} /> : <Eye size={13} />}
+            <span className="hidden md:inline">{isAudienceMode ? 'Audience mode on' : 'Audience mode'}</span>
           </button>
 
           {/* Room Code */}
-          <div className="flex items-center gap-2.5 px-3 py-1 bg-[#0f141c] border border-[rgba(0,255,204,0.4)] shadow-[2px_2px_0px_#000]">
+          <div className="flex items-center gap-2 px-3 py-1 rounded-md bg-[#141922] border border-[#252e3d]">
             <div className="text-right">
-              <div className="text-[8px] text-[#5e6b7c] font-black uppercase tracking-wider">ROOM CODE</div>
-              <div className="font-black text-base text-[#00ffcc] tracking-[0.2em] font-mono leading-none">{code}</div>
+              <div className="text-[11px] text-[#8b99aa]">Room</div>
+              <div className="font-semibold text-sm text-[#00ffcc] font-mono tabular-nums leading-none">{code}</div>
             </div>
             <button
               onClick={copyCode}
-              title="Copy Room Code"
-              aria-label="Copy Room Code"
-              className="term-touch-target min-w-[38px] min-h-[38px] flex items-center justify-center p-1 text-[#8b99aa] hover:text-[#00ffcc] transition-colors cursor-pointer border border-[#2d3848] bg-[#0a0c10] term-focus-ring">
+              title="Copy room code"
+              aria-label="Copy room code"
+              className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-sm text-[#8b99aa] hover:text-white transition-colors cursor-pointer border border-[#252e3d] bg-[#0a0c10]">
               {codeCopied ? <Check size={12} className="text-[#3fb950]" /> : <Copy size={12} />}
             </button>
           </div>
 
           {/* Session Live & Elapsed Timer */}
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-[#0f141c] border border-[#2d3848]">
-            <div className={`w-2 h-2 rounded-full ${isEnded ? 'bg-[#5e6b7c]' : 'bg-[#3fb950] animate-pulse'}`} />
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-[#141922] border border-[#252e3d]">
+            <div className={`w-2 h-2 rounded-full ${isEnded ? 'bg-[#5e6b7c]' : 'bg-[#3fb950]'}`} />
             <div>
               <div className="flex items-center gap-1.5 leading-none">
                 <span className={`text-[11px] font-black ${isEnded ? 'text-[#5e6b7c]' : 'text-[#3fb950]'}`}>

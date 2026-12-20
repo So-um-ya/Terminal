@@ -55,47 +55,30 @@ export const BuiltinEngineCard: React.FC<BuiltinEngineCardProps> = ({
   onHost,
 }) => {
   return (
-    <div
-      className="bg-[#0c1017] border-2 border-[#1a222e] hover:border-[#2d3848] transition-all flex flex-col justify-between relative shadow-[4px_4px_0px_#000] p-5 select-none group"
-      style={{ borderRadius: 0 }}
-    >
-      {/* Top Accent Strip */}
-      <div
-        className="absolute top-0 left-0 right-0 h-1 transition-all group-hover:h-1.5"
-        style={{ backgroundColor: game.accentColor }}
-      />
-
+    <div className="bg-[#11151c] border border-[#232a36] hover:border-[#3b475c] rounded-lg transition-colors flex flex-col justify-between relative p-5 select-none group">
       {/* Header Info */}
       <div>
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            <div className="p-1.5 border border-[#2d3848] bg-[#080b0f]">
+            <div className="p-1.5 rounded-md border border-[#252e3d] bg-[#0a0c10]">
               {getEngineIcon(game.template, game.accentColor)}
             </div>
-            <span
-              className="px-2 py-0.5 text-[9px] font-black uppercase tracking-widest border"
-              style={{
-                borderColor: `${game.accentColor}70`,
-                backgroundColor: `${game.accentColor}15`,
-                color: game.accentColor,
-              }}
-            >
+            <span className="px-2 py-0.5 rounded-sm text-xs font-medium bg-[#141922] text-[#cbd5e1] border border-[#252e3d]">
               {game.category}
             </span>
           </div>
 
           <div className="flex items-center gap-1.5">
-            <span className="px-1.5 py-0.5 text-[8px] font-black tracking-widest uppercase bg-[#080b0f] text-[#5e6b7c] border border-[#1a222e]">
-              BUILT-IN
+            <span className="px-2 py-0.5 rounded-sm text-[11px] font-medium bg-[#141922] text-[#8b99aa] border border-[#232a36]">
+              Built-in
             </span>
-            <span className="px-1.5 py-0.5 text-[8px] font-black tracking-widest uppercase bg-[#00ffcc]/10 text-[#00ffcc] border border-[#00ffcc]/30 flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#00ffcc] animate-pulse" />
-              PLAYABLE
+            <span className="px-2 py-0.5 rounded-sm text-[11px] font-medium bg-[#00ffcc]/10 text-[#00ffcc] border border-[#00ffcc]/30">
+              Playable
             </span>
           </div>
         </div>
 
-        <h3 className="text-base font-black text-white tracking-wide uppercase">
+        <h3 className="text-base font-semibold text-white">
           {game.title}
         </h3>
         <div className="text-[10px] text-[#5e6b7c] font-bold uppercase tracking-wider mt-0.5">

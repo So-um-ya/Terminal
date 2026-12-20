@@ -85,9 +85,9 @@ export default function StagePage() {
 
   if (!sessionData) {
     return (
-      <div className="h-screen w-screen flex items-center justify-center bg-[var(--bg-base)] text-white font-mono scanlines grid-overlay">
+      <div className="h-screen w-screen flex items-center justify-center bg-[#0a0c10] text-white font-sans">
         <StagePanel>
-          <div className="text-4xl text-[var(--accent-primary)] animate-pulse">CONNECTING TO TERMINAL...</div>
+          <div className="text-2xl text-[#00ffcc] font-medium">Connecting to session...</div>
         </StagePanel>
       </div>
     );
@@ -1538,8 +1538,8 @@ export default function StagePage() {
   );
 
   return (
-    <div className="min-h-screen w-full bg-[var(--bg-base)] text-white flex flex-col overflow-x-hidden scanlines grid-overlay relative">
-      <div className="absolute top-3 right-3 sm:top-6 sm:right-6 flex items-center gap-2 sm:gap-3 font-mono z-50">
+    <div className="min-h-screen w-full bg-[#0a0c10] text-white flex flex-col overflow-x-clip relative">
+      <div className="absolute top-3 right-3 sm:top-6 sm:right-6 flex items-center gap-2 sm:gap-3 font-sans z-50">
         <button
           onClick={() => {
             if (!document.fullscreenElement) {
@@ -1548,23 +1548,23 @@ export default function StagePage() {
               document.exitFullscreen?.().catch(() => {});
             }
           }}
-          className="term-touch-target min-h-[38px] flex items-center gap-1.5 px-3 py-1 bg-[#0f141c]/90 hover:bg-[#161c24] text-[#8b99aa] hover:text-[#00ffcc] border border-[#2d3848] text-[10px] sm:text-xs font-bold transition-all term-focus-ring cursor-pointer"
-          title="Toggle Fullscreen"
+          className="min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#141922] hover:bg-[#1b222e] text-[#cbd5e1] hover:text-white border border-[#252e3d] text-xs font-medium transition-colors cursor-pointer"
+          title="Toggle fullscreen"
         >
           <Maximize2 size={13} />
-          <span>FULLSCREEN</span>
+          <span>Fullscreen</span>
         </button>
         <a
           href={`/sessions/${sessionCode}/host`}
-          className="term-touch-target min-h-[38px] flex items-center gap-1.5 px-3 py-1 bg-[#0f141c]/90 hover:bg-[#161c24] text-[#8b99aa] hover:text-[#00ffcc] border border-[#2d3848] text-[10px] sm:text-xs font-bold transition-all term-focus-ring cursor-pointer"
+          className="min-h-[38px] flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#141922] hover:bg-[#1b222e] text-[#cbd5e1] hover:text-white border border-[#252e3d] text-xs font-medium transition-colors cursor-pointer"
           title="Return to Host Dashboard"
         >
           <Terminal size={13} />
-          <span>HOST DASHBOARD</span>
+          <span>Host dashboard</span>
         </a>
-        <div className={`flex items-center gap-1.5 text-xs sm:text-sm font-bold ${connected ? 'text-[var(--success)]' : 'text-[var(--error)]'}`}>
-          <div className={`w-2.5 h-2.5 rounded-full ${connected ? 'bg-[var(--success)] shadow-[0_0_12px_var(--success)]' : 'bg-[var(--error)] shadow-[0_0_12px_var(--error)]'}`} />
-          <span>{connected ? 'LIVE' : 'RECONNECTING'}</span>
+        <div className={`flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md bg-[#141922] border border-[#252e3d] ${connected ? 'text-[#3fb950]' : 'text-[#ff3366]'}`}>
+          <div className={`w-2 h-2 rounded-full ${connected ? 'bg-[#3fb950]' : 'bg-[#ff3366]'}`} />
+          <span>{connected ? 'Live' : 'Reconnecting'}</span>
         </div>
       </div>
 

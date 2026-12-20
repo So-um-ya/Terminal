@@ -12,12 +12,12 @@ interface TerminalHeaderProps {
   onLogout?: () => void;
 }
 
-export const TerminalHeader: React.FC<TerminalHeaderProps> = ({ 
+export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
   username = 'student',
   usn = 'AUTHENTICATED',
   branch = 'CSE',
   section = 'A',
-  onLogout 
+  onLogout,
 }) => {
   const [timeStr, setTimeStr] = useState('');
   const socketStatus = useSocketStatus();
@@ -33,44 +33,39 @@ export const TerminalHeader: React.FC<TerminalHeaderProps> = ({
   }, []);
 
   return (
-    <header className="flex items-center justify-between px-3 bg-[#080b12] border-b border-[#1c2638] select-none font-mono text-xs z-20 shrink-0 h-9">
-      {/* Left: Terminal Brand & System State */}
-      <div className="flex items-center gap-2">
-        <span className="text-cyan-400 font-black tracking-wider text-xs">
-          ■ TERMINAL-OS
-        </span>
-        <span className="text-[10px] text-zinc-600 hidden sm:inline font-mono">v3.4.0</span>
-        <span className="text-[9px] px-1.5 py-0.2 bg-[#0c121e] border border-[#1c2638] text-cyan-300 font-bold uppercase tracking-wider hidden md:inline">
-          NODE-7729-ALPHA
+    <header className="flex items-center justify-between px-4 bg-[#0d1016] border-b border-[#1d2430] select-none font-sans text-xs z-20 shrink-0 h-11">
+      {/* Left: Brand & Status */}
+      <div className="flex items-center gap-3">
+        <span className="text-white font-mono font-semibold text-sm tracking-tight">
+          Terminal
         </span>
         <TerminalStatus status={socketStatus} />
       </div>
 
-      {/* Center: Operator Identity */}
-      <div className="hidden lg:flex items-center gap-2 text-[10px]">
-        <span className="text-zinc-500">OPERATOR:</span>
-        <span className="text-cyan-300 font-bold">{username}@terminal</span>
-        <span className="text-zinc-600 font-mono">[{usn}]</span>
-        <span className="text-zinc-600">({branch}-{section})</span>
+      {/* Center: Student Identity */}
+      <div className="hidden lg:flex items-center gap-2 text-xs text-[#8b99aa]">
+        <span className="text-[#e6edf3] font-mono font-medium">{username}</span>
+        <span className="text-[#5e6b7c]">·</span>
+        <span className="font-mono">{usn}</span>
+        <span className="text-[#5e6b7c]">·</span>
+        <span>{branch}-{section}</span>
       </div>
 
-      {/* Right: Telemetry, Clock & Exit Action */}
-      <div className="flex items-center gap-2 text-xs">
-        {/* Live Digital Clock */}
-        <div className="flex items-center gap-1.5 px-2 py-0.5 bg-[#05070c] border border-[#1c2638] text-cyan-300 text-[10px] font-bold">
-          <Clock size={11} className="text-cyan-400" />
+      {/* Right: Clock & Sign out */}
+      <div className="flex items-center gap-2.5 text-xs">
+        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#141922] border border-[#252e3d] text-[#cbd5e1] font-mono tabular-nums">
+          <Clock size={12} className="text-[#8b99aa]" />
           <span>{timeStr || '00:00:00'}</span>
         </div>
 
-        {/* Exit / Logout Action */}
         {onLogout && (
           <button
             onClick={onLogout}
-            className="flex items-center gap-1 px-2 py-0.5 bg-[#1a0c10] hover:bg-[#2b1016] border border-red-500/50 text-red-300 text-[10px] font-bold transition-all cursor-pointer"
-            title="Log out of student terminal session"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#141922] hover:bg-[#ff3366]/10 border border-[#252e3d] hover:border-[#ff3366]/40 text-[#cbd5e1] hover:text-[#ff3366] text-xs font-medium transition-colors cursor-pointer"
+            title="Sign out"
           >
-            <LogOut size={11} />
-            <span className="hidden sm:inline">EXIT</span>
+            <LogOut size={12} />
+            <span className="hidden sm:inline">Sign out</span>
           </button>
         )}
       </div>

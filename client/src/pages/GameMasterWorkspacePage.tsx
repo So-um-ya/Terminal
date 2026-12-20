@@ -87,28 +87,23 @@ interface GmWorkspaceData {
 function MetricCard({
   label,
   value,
-  accent,
   sub,
   icon: Icon,
 }: {
   label: string;
   value: string | number;
-  accent: string;
+  accent?: string;
   sub?: string;
   icon: React.ElementType;
 }) {
   return (
-    <div
-      className="bg-[#0f1319] hover:bg-[#141b24] border border-[#2d3848] hover:border-[#48566a] p-3.5 sm:p-4 relative flex flex-col gap-1.5 sm:gap-2 shadow-[4px_4px_0px_#000] min-w-0 transition-colors"
-      style={{ borderRadius: 0 }}>
-      {/* accent bar */}
-      <div className="absolute top-0 left-0 right-0 h-0.5" style={{ background: accent }} />
+    <div className="bg-[#0d1118] border border-[#232a36] p-4 flex flex-col gap-1.5 min-w-0 font-mono">
       <div className="flex items-center justify-between">
-        <span className="text-[9px] sm:text-[10px] font-bold tracking-[0.2em] text-[#8b99aa] uppercase truncate">{label}</span>
-        <Icon size={14} style={{ color: accent }} className="shrink-0" />
+        <span className="text-xs font-semibold uppercase tracking-wider text-[#8b99aa] truncate">{label}</span>
+        <Icon size={14} className="text-[#00ffcc] shrink-0" />
       </div>
-      <div className="font-black text-[clamp(1.4rem,4.5vw,2rem)] font-mono truncate" style={{ color: accent }}>{value}</div>
-      {sub && <div className="text-[8.5px] sm:text-[9px] text-[#5e6b7c] font-mono uppercase tracking-widest truncate">{sub}</div>}
+      <div className="font-bold text-2xl text-white tabular-nums truncate">{value}</div>
+      {sub && <div className="text-xs text-[#6c7a8d] truncate">{sub}</div>}
     </div>
   );
 }
@@ -321,58 +316,34 @@ export default function GameMasterWorkspacePage() {
     <AppShell activeSessionCount={activeSessions.length}>
       <div className="w-full max-w-7xl mx-auto flex flex-col gap-6">
 
-        {/* ── OPERATOR IDENTITY STRIP ─── */}
-        <div
-          className="bg-[#0f1319] border border-[#2d3848] shadow-[4px_4px_0px_#000] relative overflow-hidden"
-          style={{ borderRadius: 0 }}>
-          {/* Cyan top accent */}
-          <div className="absolute top-0 left-0 right-0 h-0.5 bg-[#00ffcc]" />
-          {/* Corner accents */}
-          <div className="absolute top-0 left-0 w-4 h-4 border-t-2 border-l-2 border-[#00ffcc] pointer-events-none" />
-          <div className="absolute top-0 right-0 w-4 h-4 border-t-2 border-r-2 border-[#00ffcc] pointer-events-none" />
-
-          <div className="p-5 flex flex-wrap items-center gap-5 justify-between">
-            {/* GM Identity */}
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 bg-[rgba(0,255,204,0.1)] border-2 border-[rgba(0,255,204,0.4)] flex items-center justify-center shadow-[2px_2px_0px_#000]" style={{ borderRadius: 0 }}>
-                <Shield size={22} className="text-[#00ffcc]" />
-              </div>
-              <div>
-                <div className="text-[10px] text-[#5e6b7c] tracking-[0.2em] uppercase mb-0.5">// OPERATOR TELEMETRY</div>
-                <h1 className="font-black text-xl text-white" style={{ fontFamily: "'Orbitron', monospace" }}>
-                  {data?.gm.name || user?.name || user?.username || 'GAME MASTER'}
-                </h1>
-                <div className="flex items-center gap-2 mt-1">
-                  <span className={`text-[10px] font-bold tracking-widest px-2 py-0.5 border flex items-center gap-1.5 ${
-                    isApproved
-                      ? 'border-[rgba(63,185,80,0.5)] text-[#3fb950] bg-[rgba(63,185,80,0.08)]'
-                      : 'border-[rgba(252,206,10,0.5)] text-[#fcce0a] bg-[rgba(252,206,10,0.08)]'
-                  }`} style={{ borderRadius: 0 }}>
-                    <span className={`w-1.5 h-1.5 rounded-full ${isApproved ? 'bg-[#3fb950]' : 'bg-[#fcce0a] animate-pulse'}`} />
-                    {data?.gm.approvalStatus || 'PENDING'}
-                  </span>
-                  <span className="text-[10px] text-[#5e6b7c] font-mono">GAME_MASTER@terminal</span>
-                </div>
+        {/* ── OPERATOR IDENTITY HEADER ─── */}
+        <div className="relative bg-[#0d1118] border border-[#283446] shadow-[4px_4px_0px_#000] p-5 flex flex-wrap items-center gap-5 justify-between font-mono">
+          <div className="absolute -top-px -left-px w-3 h-3 border-t-2 border-l-2 border-[#00ffcc] pointer-events-none" />
+          <div className="flex items-center gap-3.5">
+            <div className="w-10 h-10 bg-[#141922] border border-[#00ffcc]/40 flex items-center justify-center shrink-0">
+              <Shield size={18} className="text-[#00ffcc]" />
+            </div>
+            <div>
+              <h1 className="font-bold text-lg text-white uppercase tracking-wide">
+                {data?.gm.name || user?.name || user?.username || 'Game Master'}
+              </h1>
+              <div className="flex items-center gap-2 mt-1">
+                <span className={`text-xs font-semibold px-2 py-0.5 border inline-flex items-center gap-1.5 ${
+                  isApproved
+                    ? 'border-[#3fb950]/40 text-[#3fb950] bg-[#3fb950]/10'
+                    : 'border-[#fcee0a]/40 text-[#fcee0a] bg-[#fcee0a]/10'
+                }`}>
+                  {isApproved ? 'APPROVED' : 'PENDING'}
+                </span>
+                <span className="text-xs text-[#8b99aa]">{data?.gm.email || user?.email || '—'}</span>
               </div>
             </div>
+          </div>
 
-            {/* Identity metadata */}
-            <div className="flex flex-wrap gap-3 text-xs">
-              <div className="bg-[#0a0c10] border border-[#1a222e] p-3" style={{ borderRadius: 0 }}>
-                <div className="text-[9px] text-[#5e6b7c] uppercase tracking-widest mb-1">EMAIL</div>
-                <div className="text-white font-bold truncate max-w-[200px]">{data?.gm.email || user?.email || '—'}</div>
-              </div>
-              <div className="bg-[#0a0c10] border border-[#1a222e] p-3" style={{ borderRadius: 0 }}>
-                <div className="text-[9px] text-[#5e6b7c] uppercase tracking-widest mb-1">PHONE</div>
-                <div className="text-white font-bold">{data?.gm.phone || '—'}</div>
-              </div>
-              <div className="bg-[#0a0c10] border border-[#1a222e] p-3" style={{ borderRadius: 0 }}>
-                <div className="text-[9px] text-[#5e6b7c] uppercase tracking-widest mb-1">AUTH STATUS</div>
-                <div className={`font-bold flex items-center gap-1.5 ${isApproved ? 'text-[#3fb950]' : 'text-[#fcce0a]'}`}>
-                  {isApproved ? <CheckCircle2 size={13} /> : <AlertCircle size={13} />}
-                  <span className="text-[11px]">{isApproved ? 'FULL ACCESS GRANTED' : 'PENDING APPROVAL'}</span>
-                </div>
-              </div>
+          <div className="flex items-center gap-4 text-xs text-[#8b99aa]">
+            <div>
+              <span className="block text-[#6c7a8d] text-[11px] uppercase">Phone</span>
+              <span className="text-[#e6edf3] font-semibold">{data?.gm.phone || '—'}</span>
             </div>
           </div>
         </div>
@@ -418,45 +389,44 @@ export default function GameMasterWorkspacePage() {
             </div>
 
             {/* ── NAV TABS + QUICK ACTIONS ─── */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#1a222e] pb-0">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1d2430] pb-3">
               {/* Tabs */}
-              <div className="flex items-center gap-0" role="tablist" aria-label="Game Master Views">
+              <div className="flex items-center gap-1 bg-[#11151c] p-1 border border-[#232a36] rounded-md" role="tablist" aria-label="Game Master views">
                 {([
-                  { key: 'sessions', label: `SESSIONS (${data?.sessions.length || 0})`, icon: Sliders },
-                  { key: 'events', label: `EVENTS (${data?.events.length || 0})`, icon: Calendar },
-                  { key: 'games', label: `GAMES (${data?.games.length || 0})`, icon: Gamepad2 },
-                  { key: 'students', label: `ROSTER (${allRosterStudents.length})`, icon: Users },
+                  { key: 'sessions', label: `Sessions (${data?.sessions.length || 0})`, icon: Sliders },
+                  { key: 'events', label: `Events (${data?.events.length || 0})`, icon: Calendar },
+                  { key: 'games', label: `Games (${data?.games.length || 0})`, icon: Gamepad2 },
+                  { key: 'students', label: `Roster (${allRosterStudents.length})`, icon: Users },
                 ] as const).map(tab => (
                   <button
                     key={tab.key}
                     role="tab"
                     aria-selected={activeTab === tab.key}
                     onClick={() => setActiveTab(tab.key)}
-                    className={`term-touch-target min-h-[44px] flex items-center gap-2 px-4 py-2.5 text-[10px] font-black tracking-widest border-t border-l border-r transition-all cursor-pointer term-focus-ring ${
+                    className={`min-h-[38px] flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium rounded-sm transition-colors cursor-pointer ${
                       activeTab === tab.key
-                        ? 'bg-[#00ffcc] text-black border-[#00ffcc] shadow-[2px_0px_0px_#000,-1px_0px_0px_#000]'
-                        : 'bg-[#0f1319] text-[#8b99aa] border-[#1a222e] hover:text-white hover:bg-[#161c24]'
-                    }`}
-                    style={{ borderRadius: 0, marginBottom: '-2px' }}>
-                    <tab.icon size={12} />
+                        ? 'bg-[#1b222e] text-white border border-[#2c3648]'
+                        : 'text-[#8b99aa] border border-transparent hover:text-white'
+                    }`}>
+                    <tab.icon size={13} />
                     <span className="hidden sm:inline">{tab.label}</span>
-                    <span className="sm:hidden">{tab.key.toUpperCase()}</span>
+                    <span className="sm:hidden capitalize">{tab.key}</span>
                   </button>
                 ))}
               </div>
 
               {/* Quick actions */}
-              <div className="flex items-center gap-2 mb-1">
+              <div className="flex items-center gap-2">
                 <Link to="/clubs">
-                  <button className="term-touch-target min-h-[44px] flex items-center gap-1.5 text-[10px] font-bold tracking-widest px-3.5 py-2 border border-[#2d3848] text-[#8b99aa] bg-[#0f1319] hover:text-white hover:border-[#48566a] transition-all term-focus-ring cursor-pointer" style={{ borderRadius: 0 }}>
-                    <Users size={12} />
-                    <span className="hidden sm:inline">CLUB PORTAL</span>
+                  <button className="min-h-[38px] flex items-center gap-1.5 text-xs font-medium px-3.5 py-1.5 rounded-md border border-[#252e3d] text-[#cbd5e1] bg-[#141922] hover:text-white hover:border-[#3b475c] transition-colors cursor-pointer">
+                    <Users size={13} />
+                    <span className="hidden sm:inline">Club portal</span>
                   </button>
                 </Link>
                 <Link to="/games/new">
-                  <button className="term-touch-target min-h-[44px] flex items-center gap-1.5 text-[10px] font-black tracking-widest px-3.5 py-2 border-2 border-black bg-[#00ffcc] text-black shadow-[2px_2px_0px_#000] hover:bg-[#00ffd5] active:translate-x-0.5 active:translate-y-0.5 transition-all term-focus-ring cursor-pointer" style={{ borderRadius: 0 }}>
-                    <Plus size={12} />
-                    <span>NEW GAME</span>
+                  <button className="min-h-[38px] flex items-center gap-1.5 text-xs font-semibold px-3.5 py-1.5 rounded-md bg-[#00ffcc] text-[#050608] hover:bg-[#20ffd4] transition-colors cursor-pointer">
+                    <Plus size={13} />
+                    <span>New game</span>
                   </button>
                 </Link>
               </div>

@@ -98,18 +98,8 @@ export default function TerminalPage() {
 
 
   return (
-    <div className="h-screen w-screen max-h-screen max-w-full overflow-hidden bg-[#05070c] flex flex-col m-0 p-0 text-zinc-100 font-mono select-text relative">
-      {/* Background Cyber Grid */}
-      <div 
-        style={{
-          position: 'fixed', inset: 0, pointerEvents: 'none',
-          backgroundImage: 'linear-gradient(rgba(0,240,255,0.015) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.015) 1px, transparent 1px)',
-          backgroundSize: '32px 32px',
-          zIndex: 0
-        }} 
-      />
-
-      {/* Main Terminal Shell - Pure Edge to Edge */}
+    <div className="h-screen w-screen max-h-screen max-w-full overflow-hidden bg-[#0a0c10] flex flex-col m-0 p-0 text-zinc-100 font-mono select-text relative">
+      {/* Main Terminal Shell */}
       <div className="w-full flex-1 flex flex-col h-full min-h-0 relative z-10">
         <TerminalShell 
           username={username} 

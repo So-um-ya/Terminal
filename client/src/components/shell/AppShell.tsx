@@ -39,56 +39,41 @@ export const AppShell: React.FC<AppShellProps> = ({
     .toUpperCase();
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#050608] font-mono text-[#e6edf3] relative select-none">
-      {/* Background Cyber Grid */}
-      <div
-        style={{
-          position: 'fixed',
-          inset: 0,
-          pointerEvents: 'none',
-          zIndex: 0,
-          backgroundImage:
-            'linear-gradient(rgba(0,255,204,0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(0,255,204,0.02) 1px, transparent 1px)',
-          backgroundSize: '40px 40px',
-        }}
-      />
-
+    <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#0a0c10] font-sans text-[#e6edf3] relative">
       {/* ── UNIFIED FIXED TOP HEADER BAR ── */}
-      <header className="relative z-40 bg-[#0a0c10] border-b-2 border-[#1a222e] h-14 shrink-0 px-3 sm:px-5 flex items-center justify-between gap-3 shadow-[0_2px_0px_#000]">
+      <header className="relative z-40 bg-[#0d1016] border-b border-[#1d2430] h-14 shrink-0 px-4 sm:px-6 flex items-center justify-between gap-3">
         {/* Left: Mobile Menu Trigger + Logo */}
         <div className="flex items-center gap-3">
           <button
             onClick={() => setMobileDrawerOpen(!mobileDrawerOpen)}
-            className="lg:hidden p-1.5 bg-[#161c24] border border-[#2d3848] text-[#8b99aa] hover:text-[#00ffcc] hover:border-[#00ffcc] transition-colors cursor-pointer"
-            aria-label="Toggle Navigation Menu"
-            style={{ borderRadius: 0 }}
+            className="lg:hidden p-2 rounded-md bg-[#141922] border border-[#252e3d] text-[#8b99aa] hover:text-white hover:border-[#3b475c] transition-colors cursor-pointer"
+            aria-label="Toggle navigation menu"
           >
             {mobileDrawerOpen ? <X size={16} /> : <Menu size={16} />}
           </button>
 
-          <Link to="/clubs" className="flex items-center gap-2 group">
-            <div className="p-1.5 border border-[#00ffcc] bg-[#161c24] shadow-[2px_2px_0_0_#00ffcc] group-hover:bg-[#00ffcc] transition-colors">
-              <Terminal size={14} className="text-[#00ffcc] group-hover:text-black transition-colors" />
+          <Link to="/clubs" className="flex items-center gap-2.5 group">
+            <div className="w-7 h-7 rounded-md border border-[#252e3d] bg-[#141922] flex items-center justify-center group-hover:border-[#00ffcc] transition-colors">
+              <Terminal size={14} className="text-[#00ffcc]" />
             </div>
-            <span className="font-mono font-black text-base sm:text-lg tracking-tighter text-white">
-              TERMINAL
+            <span className="font-mono font-semibold text-sm sm:text-base tracking-tight text-white">
+              Terminal
             </span>
           </Link>
 
           {clubName && (
-            <div className="hidden xs:flex items-center gap-1.5 px-2 py-0.5 border border-[#2d3848] bg-[#0f1319] text-[#00ffcc] text-xs font-bold tracking-wider truncate max-w-[140px] sm:max-w-xs">
-              <span className="text-[#5e6b7c]">//</span>
+            <div className="hidden xs:flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#252e3d] bg-[#141922] text-[#e6edf3] text-xs font-medium truncate max-w-[160px] sm:max-w-xs">
               <span className="truncate">{clubName}</span>
             </div>
           )}
         </div>
 
-        {/* Center: Live Tournaments Indicator */}
+        {/* Center: Live Sessions Indicator */}
         <div className="hidden md:flex items-center gap-3">
           {activeSessionCount > 0 && (
-            <div className="flex items-center gap-2 px-2.5 py-1 bg-[rgba(255,0,127,0.1)] border border-[#ff007f] text-[#ff007f] text-[10px] font-black uppercase tracking-widest animate-pulse">
-              <span className="w-1.5 h-1.5 bg-[#ff007f] rounded-full" />
-              <span>{activeSessionCount} LIVE TOURNAMENT ACTIVE</span>
+            <div className="flex items-center gap-2 px-2.5 py-1 rounded-md bg-[#141922] border border-[#252e3d] text-[#e6edf3] text-xs font-medium">
+              <span className="w-2 h-2 bg-[#00ffcc] rounded-full" />
+              <span className="tabular-nums">{activeSessionCount} live</span>
             </div>
           )}
         </div>
@@ -97,31 +82,30 @@ export const AppShell: React.FC<AppShellProps> = ({
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <Link
             to="/clubs"
-            className="text-[10px] font-bold tracking-widest uppercase text-[#5e6b7c] hover:text-[#00ffcc] transition-colors hidden sm:inline px-2 py-1"
+            className="text-xs font-medium text-[#8b99aa] hover:text-white transition-colors hidden sm:inline px-2 py-1"
           >
-            SWITCH CLUB
+            Switch club
           </Link>
 
           {/* User Identity Chip */}
-          <div className="flex items-center gap-1.5 px-2.5 py-1 border border-[#1a222e] bg-[#0f1319]">
-            <Cpu size={11} className="text-[#00ffcc] shrink-0" />
-            <span className="text-[10px] font-bold text-[#00ffcc] uppercase tracking-widest truncate max-w-[100px] sm:max-w-none">
-              {username}
+          <div className="flex items-center gap-2 px-2.5 py-1 rounded-md border border-[#1d2430] bg-[#141922]">
+            <span className="text-xs font-medium text-[#e6edf3] truncate max-w-[100px] sm:max-w-none">
+              {username.toLowerCase()}
             </span>
-            <span className="text-[9px] text-[#5e6b7c] font-bold hidden md:inline border-l border-[#2d3848] pl-1.5">
-              {user?.role}
+            <span className="text-[11px] text-[#5e6b7c] hidden md:inline border-l border-[#252e3d] pl-2">
+              {user?.role === 'GAME_MASTER' ? 'Host' : user?.role?.toLowerCase()}
             </span>
           </div>
 
           <BrutalistButton
             onClick={logout}
             variant="danger"
-            className="text-[10px] py-1 px-2.5 sm:px-3 min-h-[30px]"
-            title="Disconnect Terminal Session"
+            className="text-xs py-1.5 px-3 min-h-[32px]"
+            title="Sign out"
           >
-            <span className="flex items-center gap-1">
-              <LogOut size={11} />
-              <span className="hidden xs:inline">LOGOUT</span>
+            <span className="flex items-center gap-1.5">
+              <LogOut size={13} />
+              <span className="hidden xs:inline">Sign out</span>
             </span>
           </BrutalistButton>
         </div>
@@ -159,10 +143,10 @@ export const AppShell: React.FC<AppShellProps> = ({
             />
 
             {/* Drawer Pane */}
-            <div className="relative z-10 w-72 max-w-[85vw] h-full bg-[#0a0c10] border-r-2 border-[#00ffcc] shadow-[8px_0_0_#000] flex flex-col">
-              <div className="p-3 border-b border-[#1a222e] flex items-center justify-between">
-                <span className="font-mono text-xs font-black text-[#00ffcc] uppercase tracking-widest">
-                  // NAVIGATION
+            <div className="relative z-10 w-64 max-w-[85vw] h-full bg-[#0d1016] border-r border-[#1d2430] flex flex-col">
+              <div className="p-3 border-b border-[#1d2430] flex items-center justify-between">
+                <span className="font-sans text-xs font-medium text-[#8b99aa]">
+                  Navigation
                 </span>
                 <button
                   onClick={() => setMobileDrawerOpen(false)}
