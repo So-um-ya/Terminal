@@ -17,7 +17,7 @@ let socket: Socket | null = null;
 export function getSocket(): Socket {
   const token = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('terminal_token') : null)
     || (typeof localStorage !== 'undefined' ? localStorage.getItem('terminal_token') || localStorage.getItem('token') : null);
-  if (!socket || !socket.connected) {
+  if (!socket) {
     socket = io(SOCKET_URL, {
       autoConnect: false,
       reconnection: true,

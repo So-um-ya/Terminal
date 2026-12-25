@@ -21,11 +21,13 @@ import {
   Flame,
   ArrowRight,
   Info,
+  HelpCircle,
   Volume2,
   VolumeX
 } from 'lucide-react';
 import api from '../lib/api';
 import { tacticalAudio } from '../lib/tacticalAudio';
+import { GameGuideModal } from '../components/GameGuideModal';
 
 // Optional exploratory challenge components
 import LogicHeistChallenge from '../components/LogicHeistChallenge';
@@ -195,6 +197,14 @@ export default function PlayPage() {
   const [_unreadChatCount, setUnreadChatCount] = useState(0);
   const [squadTab, setSquadTab] = useState<'CHAT' | 'INFO'>('CHAT');
   const [isMobileChatOpen, setIsMobileChatOpen] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
+  const [isMuted, setIsMuted] = useState<boolean>(() => tacticalAudio.getIsMuted());
+
+  const handleToggleAudio = () => {
+    const next = !isMuted;
+    setIsMuted(next);
+    tacticalAudio.setMuted(next);
+  };
 
   // Final Results state
   const [finalLeaderboard, setFinalLeaderboard] = useState<any[]>([]);
@@ -664,8 +674,8 @@ export default function PlayPage() {
     return idx >= 0 ? `#${idx + 1}` : '#3';
   })();
 
-  const streakCount = submissionResult?.streak ?? (myEntry?.streak || (submissionResult?.correct ? 4 : 4));
-  const correctCount = submissionResult?.correctCount ?? (myEntry?.correctCount ?? (submissionResult?.correct ? 4 : 4));
+  const streakCount = submissionResult?.streak ?? (myEntry?.streak || 0);
+  const correctCount = submissionResult?.correctCount ?? (myEntry?.correctCount ?? 0);
   const totalAnsweredSoFar = Math.max(4, currentQuestionIdx + (submitted ? 1 : 0));
 
   // Determine which of the 5 visual screens to show
@@ -714,6 +724,41 @@ export default function PlayPage() {
     activeTemplate === 'DATA_HUNT'
   );
 
+  // Arcade keyboard shortcuts for desktop play (1-4 / A-D select, Enter submit, ? guide)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+
+      if (e.key === '?' && !isGameCompleted) {
+        e.preventDefault();
+        setShowGuide(v => !v);
+        return;
+      }
+
+      if (!isQuestionActive || isExploratory || submitted || isSubmitting || showGuide) return;
+
+      const key = e.key.toUpperCase();
+      const numIdx = ['1', '2', '3', '4', '5', '6'].indexOf(key);
+      const letterIdx = OPTION_LETTERS.indexOf(key);
+      const pickedIdx = numIdx !== -1 ? numIdx : letterIdx;
+
+      if (pickedIdx !== -1 && options[pickedIdx] !== undefined) {
+        e.preventDefault();
+        handleSelectOption(options[pickedIdx]);
+      } else if (e.key === 'Enter' && selectedAnswer) {
+        e.preventDefault();
+        handleSubmitAnswer();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
   return (
     <div className="min-h-screen bg-[#07090d] text-[#e6edf3] font-mono flex flex-col relative select-text overflow-x-clip">
       {/* ── TOP HUD BAR ───────────────────────────────────────────── */}
@@ -748,8 +793,29 @@ export default function PlayPage() {
           </div>
         )}
 
-        {/* Right: Timer / Status */}
-        <div className="flex items-center gap-3">
+        {/* Right: Audio, Guide, Timer / Status */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          <button
+            type="button"
+            onClick={handleToggleAudio}
+            className="flex items-center justify-center w-8 h-8 bg-[#0d1118] hover:bg-[#141922] border border-[#283446] hover:border-[#00ffcc] text-[#cbd5e1] hover:text-white transition-colors cursor-pointer"
+            title={isMuted ? 'Unmute sound effects' : 'Mute sound effects'}
+            aria-label={isMuted ? 'Unmute sound effects' : 'Mute sound effects'}
+          >
+            {isMuted ? <VolumeX size={14} className="text-[#8b99aa]" /> : <Volume2 size={14} className="text-[#00ffcc]" />}
+          </button>
+          {!isGameCompleted && (
+            <button
+              type="button"
+              onClick={() => setShowGuide(true)}
+              className="flex items-center gap-1.5 bg-[#0d1118] hover:bg-[#141922] border border-[#283446] hover:border-[#00ffcc] text-[#cbd5e1] hover:text-white px-2.5 py-1.5 text-xs font-semibold uppercase transition-colors cursor-pointer"
+              title="How to play"
+              aria-label="Open game guide"
+            >
+              <HelpCircle size={13} className="text-[#00ffcc]" />
+              <span className="hidden sm:inline">Guide</span>
+            </button>
+          )}
           {isWaiting ? (
             <div className="flex items-center gap-2 bg-[#0d1118] border border-[#283446] px-3 py-1.5">
               <span className="text-[#8b99aa] text-xs uppercase">ROOM</span>
@@ -769,15 +835,28 @@ export default function PlayPage() {
               <span>COMPLETE</span>
             </div>
           ) : (
-            <div className="flex items-center gap-2 bg-[#0d1118] border border-[#fcee0a]/60 px-3 py-1.5 shadow-[2px_2px_0px_#000]">
-              <Clock size={14} className="text-[#fcee0a]" />
-              <span className="text-[#fcee0a] font-bold text-sm tabular-nums">
+            <div
+              className={`flex items-center gap-2 bg-[#0d1118] px-3 py-1.5 shadow-[2px_2px_0px_#000] border ${
+                !submitted && secondsRemaining <= 5
+                  ? 'border-[#ff3366] text-[#ff3366]'
+                  : 'border-[#fcee0a]/60 text-[#fcee0a]'
+              }`}
+            >
+              <Clock size={14} />
+              <span className="font-bold text-sm tabular-nums">
                 {secondsRemaining}s
               </span>
             </div>
           )}
         </div>
       </header>
+
+      <GameGuideModal
+        template={activeTemplate}
+        isOpen={showGuide}
+        onClose={() => setShowGuide(false)}
+        isTeamsMode={isTeamsMode}
+      />
 
       {/* ── MAIN CONTENT ────────────────────────────────────────── */}
       <main className="relative z-10 flex-1 flex flex-col p-4 sm:p-6 lg:p-8 max-w-[1440px] mx-auto w-full">
@@ -956,13 +1035,19 @@ export default function PlayPage() {
                 <div className="absolute -bottom-px -right-px w-3 h-3 border-b-2 border-r-2 border-[#00ffcc] pointer-events-none" />
                 <div>
                   {/* Question Badges */}
-                  <div className="flex items-center gap-2 mb-5">
+                  <div className="flex flex-wrap items-center gap-2 mb-5">
                     <span className="px-2.5 py-1 bg-[#141922] border border-[#fcee0a]/40 text-[#fcee0a] text-xs font-bold tabular-nums uppercase">
                       {currentChallenge?.points || 100} PTS
                     </span>
                     <span className="px-2.5 py-1 bg-[#141922] border border-[#283446] text-[#cbd5e1] text-xs font-semibold uppercase">
                       {isExploratory ? String(activeTemplate || 'Mission').replace(/_/g, ' ') : (isMultiChoice ? 'Multiple choice' : 'Single choice')}
                     </span>
+                    {streakCount >= 2 && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#fcee0a]/10 border border-[#fcee0a]/60 text-[#fcee0a] text-xs font-bold tabular-nums uppercase">
+                        <Flame size={12} />
+                        {streakCount} STREAK
+                      </span>
+                    )}
                   </div>
 
                   {/* Exploratory Challenge Fallback or Standard Question */}
@@ -1059,19 +1144,26 @@ export default function PlayPage() {
                 {/* Bottom Action Area: Submit Button OR Locked Status */}
                 {!isExploratory && (
                   !submitted ? (
-                    <button
-                      type="button"
-                      disabled={!selectedAnswer || isSubmitting}
-                      onClick={handleSubmitAnswer}
-                      className={`w-full py-3.5 px-6 font-bold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-2 ${
-                        selectedAnswer && !isSubmitting
-                          ? 'bg-[#00ffcc] hover:bg-[#20ffd4] text-[#050608] border border-black shadow-[3px_3px_0px_#000] cursor-pointer'
-                          : 'bg-[#141922] text-[#5e6b7c] border border-[#232a36] cursor-not-allowed'
-                      }`}
-                    >
-                      {isSubmitting ? 'SUBMITTING...' : '> SUBMIT ANSWER'}
-                      <ArrowRight size={15} />
-                    </button>
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        disabled={!selectedAnswer || isSubmitting}
+                        onClick={handleSubmitAnswer}
+                        className={`w-full py-3.5 px-6 font-bold text-xs uppercase tracking-wider transition-colors flex items-center justify-center gap-2 ${
+                          selectedAnswer && !isSubmitting
+                            ? 'bg-[#00ffcc] hover:bg-[#20ffd4] text-[#050608] border border-black shadow-[3px_3px_0px_#000] cursor-pointer'
+                            : 'bg-[#141922] text-[#5e6b7c] border border-[#232a36] cursor-not-allowed'
+                        }`}
+                      >
+                        {isSubmitting ? 'SUBMITTING...' : '> SUBMIT ANSWER'}
+                        <ArrowRight size={15} />
+                      </button>
+                      <div className="hidden lg:flex items-center justify-center gap-4 text-[11px] text-[#6c7a8d]">
+                        <span><kbd className="px-1.5 py-0.5 bg-[#07090d] border border-[#283446] text-[#cbd5e1]">1–4</kbd> Select</span>
+                        <span><kbd className="px-1.5 py-0.5 bg-[#07090d] border border-[#283446] text-[#cbd5e1]">Enter</kbd> Submit</span>
+                        <span><kbd className="px-1.5 py-0.5 bg-[#07090d] border border-[#283446] text-[#cbd5e1]">?</kbd> Guide</span>
+                      </div>
+                    </div>
                   ) : (
                     <div className="space-y-3">
                       <div className="w-full py-3.5 px-6 bg-[#00ffcc]/10 border border-[#00ffcc]/40 text-[#00ffcc] font-medium text-sm rounded-md flex items-center justify-center gap-2">

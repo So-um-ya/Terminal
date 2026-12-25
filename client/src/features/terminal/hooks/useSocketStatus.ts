@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getSocket } from '../../../lib/socket';
+import { connectSocket, getSocket } from '../../../lib/socket';
 
 export type ConnectionStatus = 'online' | 'offline' | 'reconnecting' | 'degraded';
 
@@ -7,7 +7,7 @@ export function useSocketStatus(): ConnectionStatus {
   const [status, setStatus] = useState<ConnectionStatus>(() => {
     try {
       const s = getSocket();
-      return s.connected ? 'online' : 'offline';
+      return s.connected ? 'online' : 'reconnecting';
     } catch {
       return 'offline';
     }
@@ -16,7 +16,10 @@ export function useSocketStatus(): ConnectionStatus {
   useEffect(() => {
     let socket: ReturnType<typeof getSocket>;
     try {
-      socket = getSocket();
+      socket = connectSocket();
+      if (socket.connected) {
+        setStatus('online');
+      }
     } catch {
       return;
     }

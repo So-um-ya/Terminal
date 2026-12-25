@@ -69,6 +69,37 @@ export default function ResultsPage() {
           </div>
         )}
 
+        {/* Top 3 Podium */}
+        {!loading && leaderboard.length >= 2 && (
+          <div className="grid grid-cols-3 gap-2.5 mb-6 items-end">
+            {[
+              { idx: 1, label: '#2', height: 'pt-4 pb-3', border: 'border-[#c0c0c0]/40', color: '#c0c0c0' },
+              { idx: 0, label: '#1', height: 'pt-5 pb-4', border: 'border-[#fcee0a]/70', color: '#fcee0a' },
+              { idx: 2, label: '#3', height: 'pt-3 pb-3', border: 'border-[#cd7f32]/40', color: '#cd7f32' },
+            ].map(({ idx, label, height, border, color }) => {
+              const entry = leaderboard[idx];
+              if (!entry) return <div key={label} />;
+              const isMe = entry.id === player?.id;
+              return (
+                <div
+                  key={entry.id}
+                  className={`bg-[#0d1118] border ${border} shadow-[3px_3px_0px_#000] px-2.5 ${height} text-center min-w-0`}
+                >
+                  <div className="text-xs font-bold tabular-nums mb-1" style={{ color }}>
+                    {label}
+                  </div>
+                  <div className={`text-xs font-semibold truncate ${isMe ? 'text-[#00ffcc]' : 'text-white'}`}>
+                    {entry.displayName || entry.name}
+                  </div>
+                  <div className="text-sm font-bold tabular-nums mt-1" style={{ color }}>
+                    {entry.score}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {/* Leaderboard */}
         <div className="bg-[#0d1118] border border-[#283446] shadow-[4px_4px_0px_#000] mb-6 overflow-hidden">
           <div className="px-4 py-3 border-b border-[#1e2a38] bg-[#0a0d13] flex items-center gap-2">

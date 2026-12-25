@@ -369,10 +369,10 @@ export default function BugHuntChallenge({ challenge, sessionCode, onSubmitted }
         paddingBottom: 2,
       }}>
         {[
-          { key: 'CONSOLE', label: '1. TEST CONSOLE & REPRODUCE' },
-          { key: 'RULES', label: '2. INVESTIGATE SYSTEM RULES' },
-          { key: 'PATCH', label: '3. PATCH WORKBENCH' },
-          { key: 'VERIFY', label: '4. VERIFICATION SUITE' },
+          { key: 'CONSOLE', label: '1. TEST & REPRODUCE', done: reproduced },
+          { key: 'RULES', label: '2. INSPECT RULES', done: Boolean(lastMatchedRuleId) },
+          { key: 'PATCH', label: '3. PATCH WORKBENCH', done: Boolean(verificationResult) },
+          { key: 'VERIFY', label: '4. VERIFY SUITE', done: isSolved },
         ].map(tab => (
           <button
             key={tab.key}
@@ -380,18 +380,18 @@ export default function BugHuntChallenge({ challenge, sessionCode, onSubmitted }
             style={{
               padding: '10px 16px',
               fontSize: 12,
-              fontWeight: 800,
+              fontWeight: 700,
               fontFamily: 'monospace',
-              letterSpacing: '0.05em',
+              letterSpacing: '0.04em',
               background: activeTab === tab.key ? 'var(--bg-elevated)' : 'transparent',
-              color: activeTab === tab.key ? 'var(--accent-primary)' : 'var(--text-muted)',
+              color: activeTab === tab.key ? 'var(--accent-primary)' : tab.done ? 'var(--success)' : 'var(--text-muted)',
               border: 'none',
               borderBottom: activeTab === tab.key ? '2px solid var(--accent-primary)' : '2px solid transparent',
               cursor: 'pointer',
               transition: 'color 150ms ease, background-color 150ms ease',
             }}
           >
-            {tab.label}
+            {tab.done ? `${tab.label} ✓` : tab.label}
           </button>
         ))}
       </div>
